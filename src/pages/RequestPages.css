@@ -152,6 +152,59 @@
   background: #f8fbf9;
 }
 
+.request-availability {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 16px;
+  border: 1px solid #dfe5e9;
+  border-radius: 10px;
+  background: #fbfcfd;
+}
+
+.request-availability legend {
+  padding: 0 5px;
+  color: #304357;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.request-availability > p {
+  margin: -4px 0 0;
+  color: #718092;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.request-availability__days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.request-availability__days label {
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  gap: 7px;
+  padding: 0 10px;
+  border: 1px solid #dfe5e9;
+  border-radius: 7px;
+  background: #fff;
+  color: #304357;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.request-availability__days input {
+  accent-color: #d65d38;
+}
+
+.request-availability[aria-describedby] {
+  border-color: #cf3e35;
+}
+
 .request-private-contact legend {
   padding: 0 5px;
   color: #304357;

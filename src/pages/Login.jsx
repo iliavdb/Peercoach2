@@ -135,6 +135,18 @@ const Login = () => {
 
         {error && <p className="login-form__error" role="alert">{error}</p>}
         <button type="submit">Inloggen <span aria-hidden="true">→</span></button>
+        <button
+          className="login-form__test-account"
+          type="button"
+          onClick={() => {
+            setEmail('kai.verstappen@student.zadkine.nl')
+            setPassword('')
+            setRememberMe(false)
+            setError('')
+          }}
+        >
+          Vul testaccount Kai Verstappen in
+        </button>
         <p className="login-form__demo">
           Demoportaal: je wachtwoord wordt niet gecontroleerd. Gebruik een schoolmailadres om de juiste rol te zien.
         </p>

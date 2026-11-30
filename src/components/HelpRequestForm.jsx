@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { AVAILABLE_DAYS } from '../utils/helpRequestStorage.js'
 
 const SUBJECTS = [
   'Bedrijfskunde',
@@ -33,6 +34,9 @@ function validateRequest(request) {
 
   if (!request.titel) errors.titel = 'Geef je vraag een korte titel.'
   if (!request.vak) errors.vak = 'Kies het vak waar je vastloopt.'
+  if (request.availableDays.length === 0) {
+    errors.availableDays = 'Kies minimaal één dag waarop je kunt afspreken.'
+  }
   if (!request.contactgegevens.naam) errors.contactNaam = 'Vul je naam in.'
   if (!request.contactgegevens.email) {
     errors.contactEmail = 'Vul je e-mailadres in.'
@@ -59,6 +63,7 @@ export default function HelpRequestForm({
     vak: initialValue.vak ?? '',
     taal: initialValue.taal ?? '',
     omschrijving: initialValue.omschrijving ?? '',
+    availableDays: Array.isArray(initialValue.availableDays) ? initialValue.availableDays : [],
     contactNaam: initialValue.contactgegevens?.naam ?? '',
     contactEmail: initialValue.contactgegevens?.email ?? '',
     beschikbaarheid: initialValue.contactgegevens?.beschikbaarheid ?? '',
@@ -83,6 +88,7 @@ export default function HelpRequestForm({
       vak: request.vak,
       taal: request.taal,
       omschrijving: request.omschrijving.trim(),
+      availableDays: request.availableDays,
       contactgegevens: {
         naam: request.contactNaam.trim(),
         email: request.contactEmail.trim(),
@@ -150,6 +156,40 @@ export default function HelpRequestForm({
           <p className="request-field__hint">Laat dit leeg als je vraag niet over code gaat.</p>
         </div>
       </div>
+
+      <fieldset
+        className="request-availability"
+        ref={(node) => { fieldRefs.current.availableDays = node?.querySelector('input') }}
+        aria-describedby={errors.availableDays ? 'request-availability-error' : undefined}
+      >
+        <legend>Op welke dagen kun je afspreken?</legend>
+        <p>Kies alle weekdagen waarop je beschikbaar bent. Er wordt een gedeelde dag met de peercoach gekozen.</p>
+        <div className="request-availability__days">
+          {AVAILABLE_DAYS.map((day) => (
+            <label key={day.value}>
+              <input
+                type="checkbox"
+                value={day.value}
+                checked={request.availableDays.includes(day.value)}
+                onChange={(event) => {
+                  setRequest((current) => ({
+                    ...current,
+                    availableDays: event.target.checked
+                      ? [...current.availableDays, day.value]
+                      : current.availableDays.filter((selectedDay) => selectedDay !== day.value),
+                  }))
+                  setErrors((current) => ({ ...current, availableDays: undefined }))
+                  setSaveError('')
+                }}
+              />
+              {day.label}
+            </label>
+          ))}
+        </div>
+        {errors.availableDays && (
+          <p className="request-field__error" id="request-availability-error">{errors.availableDays}</p>
+        )}
+      </fieldset>
 
       <div className="request-field">
         <label htmlFor="request-description">Omschrijving</label>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import {
   deleteHelpRequest,
+  getCurrentUserEmail,
   loadHelpRequests,
   loadMatchRequests,
 } from '../utils/helpRequestStorage.js'
@@ -47,6 +48,20 @@ function formatMatchDate(value) {
   }).format(date)
 }
 
+function formatAppointmentDate(dateValue, timeValue) {
+  const date = new Date(`${dateValue}T${timeValue}:00`)
+  if (Number.isNaN(date.getTime())) return 'Datum onbekend'
+
+  return new Intl.DateTimeFormat('nl-NL', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(date)
+}
+
 export default function HelpRequestOverview({
   embedded = false,
   onCreateRequest,
@@ -54,15 +69,30 @@ export default function HelpRequestOverview({
   noticeOverride,
 }) {
   const [requests, setRequests] = useState(loadHelpRequests)
-  const [matchRequests] = useState(loadMatchRequests)
+  const [matchRequests, setMatchRequests] = useState(loadMatchRequests)
   const [requestToDelete, setRequestToDelete] = useState(null)
   const [notice, setNotice] = useState(
     () => new URLSearchParams(window.location.search).get('melding'),
   )
   const [deleteError, setDeleteError] = useState('')
-  const sortedRequests = [...requests].sort(
+  const currentEmail = getCurrentUserEmail()
+  const ownRequests = requests.filter((request) => {
+    const ownerEmail = (request.studentEmail || request.contactgegevens?.email || '').toLowerCase()
+    return !currentEmail || ownerEmail === currentEmail
+  })
+  const sortedRequests = [...ownRequests].sort(
     (first, second) => new Date(second.aangemaaktOp) - new Date(first.aangemaaktOp),
   )
+
+  useEffect(() => {
+    function refreshRequests() {
+      setRequests(loadHelpRequests())
+      setMatchRequests(loadMatchRequests())
+    }
+
+    window.addEventListener('storage', refreshRequests)
+    return () => window.removeEventListener('storage', refreshRequests)
+  }, [])
 
   useEffect(() => {
     if (!requestToDelete) return undefined
@@ -167,6 +197,15 @@ export default function HelpRequestOverview({
                           )}
                           {matchRequest.status === 'rejected' && (
                             <p className="request-match__closed">Er is geen match ontstaan.</p>
+                          )}
+                          {matchRequest.status === 'approved' && matchRequest.meetingDay && (
+                            <p className="request-match__closed">
+                              Afspraak: <strong>
+                                {matchRequest.meetingDate && matchRequest.meetingTime
+                                  ? formatAppointmentDate(matchRequest.meetingDate, matchRequest.meetingTime)
+                                  : matchRequest.meetingDay}
+                              </strong>
+                            </p>
                           )}
                         </article>
                       ))}

@@ -175,6 +175,26 @@
   box-shadow: 0 4px 10px rgba(240, 106, 59, 0.2);
 }
 
+.login-form .login-form__test-account {
+  height: auto;
+  margin-top: 10px;
+  padding: 10px;
+  border: 1px solid var(--color-border);
+  background: #fff;
+  color: var(--color-muted);
+  font-size: 11px;
+  box-shadow: none;
+  transform: none;
+}
+
+.login-form .login-form__test-account:hover {
+  border-color: var(--color-primary);
+  background: #fff7f3;
+  color: var(--color-primary-dark);
+  box-shadow: none;
+  transform: none;
+}
+
 .login-form__remember {
   display: flex;
   align-items: center;

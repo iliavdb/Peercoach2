@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react'
 import logo from '../assets/logo.png'
 import {
+  AVAILABLE_DAYS,
+  getCurrentUserEmail,
+  getSharedDays,
   loadHelpRequests,
   loadMatchRequests,
   saveMatchRequest as storeMatchRequest,
@@ -28,6 +31,17 @@ const MATCH_STATUS_LABELS = {
   pending: 'In afwachting van docent',
   approved: 'Match goedgekeurd',
   rejected: 'Verzoek afgewezen',
+}
+
+function formatMeetingDate(value) {
+  const date = new Date(`${value}T00:00:00`)
+  if (Number.isNaN(date.getTime())) return 'Datum onbekend'
+
+  return new Intl.DateTimeFormat('nl-NL', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  }).format(date)
 }
 
 const OPEN_HELP_REQUESTS = [
@@ -135,13 +149,29 @@ function HelpRequests({ embedded = false }) {
   const [matchRequests, setMatchRequests] = useState(loadMatchRequests)
   const [motivation, setMotivation] = useState('')
   const [coachContact, setCoachContact] = useState({ naam: '', email: '', beschikbaarheid: '' })
+  const [coachAvailableDays, setCoachAvailableDays] = useState([])
   const [matchError, setMatchError] = useState('')
-  const [studentRequests] = useState(loadHelpRequests)
+  const [studentRequests, setStudentRequests] = useState(loadHelpRequests)
+  const currentEmail = getCurrentUserEmail()
+  const isTeacher = /^[^\s@]+@tcrmbo\.nl$/i.test(currentEmail)
   const MainContent = embedded ? 'div' : 'main'
+
+  useEffect(() => {
+    function refreshRequests() {
+      setMatchRequests(loadMatchRequests())
+      setStudentRequests(loadHelpRequests())
+    }
+
+    window.addEventListener('storage', refreshRequests)
+    return () => window.removeEventListener('storage', refreshRequests)
+  }, [])
 
   const allRequests = [
     ...studentRequests
-      .filter((request) => request.status === 'open')
+      .filter((request) => {
+        const ownerEmail = (request.studentEmail || request.contactgegevens?.email || '').toLowerCase()
+        return request.status === 'open' && (!currentEmail || ownerEmail !== currentEmail)
+      })
       .map((request) => ({
         id: `student-${request.id}`,
         sourceId: request.id,
@@ -196,12 +226,17 @@ function HelpRequests({ embedded = false }) {
     setSelectedRequest(null)
     setMotivation('')
     setCoachContact({ naam: '', email: '', beschikbaarheid: '' })
+    setCoachAvailableDays([])
     setMatchError('')
   }
 
   const matchRequest = (event) => {
     event.preventDefault()
     if (!selectedRequest) return
+    if (!/^[^\s@]+@student\.zadkine\.nl$/i.test(currentEmail)) {
+      setMatchError('Log in met je studentaccount voordat je een hulpvraag accepteert.')
+      return
+    }
 
     const cleanedMotivation = motivation.trim()
     const cleanedCoachContact = {
@@ -209,12 +244,22 @@ function HelpRequests({ embedded = false }) {
       email: coachContact.email.trim(),
       beschikbaarheid: coachContact.beschikbaarheid.trim(),
     }
+    const sharedDays = getSharedDays(
+      selectedStudentRequest?.availableDays,
+      coachAvailableDays,
+    )
     if (
       !cleanedMotivation ||
       !cleanedCoachContact.naam ||
-      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanedCoachContact.email)
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanedCoachContact.email) ||
+      coachAvailableDays.length === 0 ||
+      sharedDays.length === 0
     ) {
-      setMatchError('Vul je motivatie, naam en een geldig e-mailadres in.')
+      setMatchError(
+        sharedDays.length === 0
+          ? 'Kies minimaal één dag die ook bij de beschikbaarheid van de student staat.'
+          : 'Vul je motivatie, naam, een geldig e-mailadres en minimaal één beschikbare dag in.',
+      )
       return
     }
 
@@ -223,10 +268,12 @@ function HelpRequests({ embedded = false }) {
       helpRequestTitle: selectedRequest.title,
       motivation: cleanedMotivation,
       coachContact: cleanedCoachContact,
+      coachAvailableDays,
+      meetingDay: sharedDays[0],
     })
 
     if (!savedMatchRequest) {
-      setMatchError('Indienen is niet gelukt. Controleer de beschikbare opslagruimte en probeer het opnieuw.')
+      setMatchError('Indienen is niet gelukt. Controleer de beschikbaarheid en browseropslag en probeer het opnieuw.')
       return
     }
 
@@ -248,7 +295,7 @@ function HelpRequests({ embedded = false }) {
           <div className="help-topbar__actions">
             <span className="help-topbar__role">
               <LockIcon size={12} />
-              Peercoach-weergave
+              {isTeacher ? 'Docentweergave' : 'Peercoach-weergave'}
             </span>
             <a className="help-topbar__link" href="/portaal">
               Naar het portaal
@@ -259,26 +306,28 @@ function HelpRequests({ embedded = false }) {
 
       <MainContent className={`help-main${embedded ? ' help-main--embedded' : ''}`}>
         <section className="help-intro">
-          <p className="help-eyebrow">ALS PEERCOACH</p>
+          <p className="help-eyebrow">{isTeacher ? 'DOCENTWEERGAVE' : 'ALS PEERCOACH'}</p>
           <h1>Open hulpvragen</h1>
           <p>
-            Bekijk de vragen van leerlingen en kies onbevooroordeeld welke vraag bij jou past. Je
-            ziet alleen de inhoud, nooit wie de vraag stelt.
+            {isTeacher
+              ? 'Bekijk open hulpvragen en de gegevens van de student die de vraag heeft geplaatst.'
+              : 'Bekijk de vragen van leerlingen en kies onbevooroordeeld welke vraag bij jou past. Je ziet alleen de inhoud, nooit wie de vraag stelt.'}
           </p>
         </section>
 
       <section className="help-privacy" aria-labelledby="help-privacy-title">
         <span className="help-privacy__icon">
-          <LockIcon size={20} />
+          {isTeacher ? '✓' : <LockIcon size={20} />}
         </span>
         <div className="help-privacy__content">
-          <h2 id="help-privacy-title">Anoniem by design</h2>
+          <h2 id="help-privacy-title">{isTeacher ? 'Vertrouwelijke docentinzage' : 'Anoniem by design'}</h2>
           <p>
-            Geen naam, e-mailadres of studentnummer van de leerling. Pas na een bevestigde match
-            delen jullie gegevens met elkaar.
+            {isTeacher
+              ? 'Als docent zie je de naam en contactgegevens van de aanvrager om het matchverzoek te beoordelen.'
+              : 'Geen naam, e-mailadres of studentnummer van de leerling. Pas na een bevestigde match delen jullie gegevens met elkaar.'}
           </p>
         </div>
-        <span className="help-privacy__chip">Privacy beschermd</span>
+        <span className="help-privacy__chip">{isTeacher ? 'Alleen voor docenten' : 'Privacy beschermd'}</span>
       </section>
 
       <section className="help-toolbar" aria-label="Hulpvragen filteren">
@@ -326,7 +375,7 @@ function HelpRequests({ embedded = false }) {
           <strong>{filteredRequests.length}</strong> van {allRequests.length} open vragen
         </p>
         <span className="help-anon-hint">
-          <LockIcon size={12} /> Alle vragen zijn anoniem
+          {isTeacher ? 'Aanvragers zichtbaar voor docenten' : <><LockIcon size={12} /> Alle vragen zijn anoniem</>}
         </span>
       </div>
 
@@ -334,6 +383,9 @@ function HelpRequests({ embedded = false }) {
         <div className="help-grid">
           {filteredRequests.map((request) => {
             const style = CATEGORY_STYLES[request.category]
+            const requestOwner = isTeacher
+              ? studentRequests.find((studentRequest) => String(studentRequest.id) === String(request.sourceId))?.contactgegevens
+              : null
             const existingMatchRequest = matchRequests.find(
               (matchRequest) => String(matchRequest.helpRequestId) === String(request.sourceId),
             )
@@ -347,14 +399,23 @@ function HelpRequests({ embedded = false }) {
                   </span>
                   <span className="help-card__category">{request.category}</span>
                   {request.isNew && !isMatched && <span className="help-card__new">Nieuw</span>}
-                  <span className="help-card__anon">
-                    <LockIcon size={11} />
-                    Anoniem
-                  </span>
+                  {requestOwner?.naam ? (
+                    <span className="help-card__anon">Aanvrager: {requestOwner.naam}</span>
+                  ) : (
+                    <span className="help-card__anon">
+                      <LockIcon size={11} />
+                      Anoniem
+                    </span>
+                  )}
                 </div>
 
                 <h2>{request.title}</h2>
                 <p className="help-card__summary">{request.summary}</p>
+                {requestOwner?.email && (
+                  <p className="help-card__requester">
+                    Ingediend door {requestOwner.naam} · {requestOwner.email}
+                  </p>
+                )}
 
                 <div className="help-card__meta">
                   <span>{request.level}</span>
@@ -422,10 +483,14 @@ function HelpRequests({ embedded = false }) {
                 {CATEGORY_STYLES[selectedRequest.category].icon}
               </span>
               <span className="help-card__category">{selectedRequest.category}</span>
-              <span className="help-card__anon">
-                <LockIcon size={11} />
-                Anoniem
-              </span>
+              {isTeacher && selectedStudentRequest?.contactgegevens?.naam ? (
+                <span className="help-card__anon">Aanvrager: {selectedStudentRequest.contactgegevens.naam}</span>
+              ) : (
+                <span className="help-card__anon">
+                  <LockIcon size={11} />
+                  Anoniem
+                </span>
+              )}
             </div>
 
             <h2 id="help-dialog-title">{selectedRequest.title}</h2>
@@ -434,11 +499,29 @@ function HelpRequests({ embedded = false }) {
             </p>
 
             <p className="help-dialog__question">{selectedRequest.question}</p>
+            {isTeacher && selectedStudentRequest?.contactgegevens && (
+              <section className="help-dialog__requester" aria-label="Gegevens van de aanvrager">
+                <h3>Aanvrager</h3>
+                <p>{selectedStudentRequest.contactgegevens.naam}</p>
+                <a href={`mailto:${selectedStudentRequest.contactgegevens.email}`}>
+                  {selectedStudentRequest.contactgegevens.email}
+                </a>
+              </section>
+            )}
 
             <div className="help-dialog__wanted">
               <span>Gevraagde hulp</span>
               <strong>{selectedRequest.wanted}</strong>
             </div>
+            {selectedStudentRequest?.availableDays?.length > 0 && (
+              <p className="help-dialog__availability">
+                Beschikbaar op:{' '}
+                {AVAILABLE_DAYS
+                  .filter((day) => selectedStudentRequest.availableDays.includes(day.value))
+                  .map((day) => day.label)
+                  .join(', ')}
+              </p>
+            )}
 
             {selectedMatchRequest ? (
               <>
@@ -453,7 +536,7 @@ function HelpRequests({ embedded = false }) {
                     <strong>{MATCH_STATUS_LABELS[selectedMatchRequest.status ?? 'pending']}</strong>
                     <p>
                       {selectedMatchRequest.status === 'approved'
-                        ? 'De docent heeft het verzoek goedgekeurd. De contactgegevens van de leerling zijn nu beschikbaar.'
+                        ? `De docent heeft het verzoek goedgekeurd. Jullie afspraak is ${selectedMatchRequest.meetingDate ? `${formatMeetingDate(selectedMatchRequest.meetingDate)} om ${selectedMatchRequest.meetingTime}` : selectedMatchRequest.meetingDay}.`
                         : selectedMatchRequest.status === 'rejected'
                           ? 'Er is geen match ontstaan. De leerlinggegevens blijven verborgen.'
                           : 'Je verzoek is opgeslagen. De contactgegevens van de leerling blijven verborgen tot goedkeuring.'}
@@ -473,6 +556,14 @@ function HelpRequests({ embedded = false }) {
                     {selectedStudentRequest.contactgegevens.beschikbaarheid && (
                       <p><strong>Beschikbaarheid:</strong> {selectedStudentRequest.contactgegevens.beschikbaarheid}</p>
                     )}
+                    {selectedMatchRequest.meetingDay && (
+                      <p>
+                        <strong>Afspraak:</strong>{' '}
+                        {selectedMatchRequest.meetingDate
+                          ? `${formatMeetingDate(selectedMatchRequest.meetingDate)} om ${selectedMatchRequest.meetingTime}`
+                          : selectedMatchRequest.meetingDay}
+                      </p>
+                    )}
                     {selectedMatchRequest.coachContact?.beschikbaarheid && (
                       <p><strong>Jouw voorgestelde moment:</strong> {selectedMatchRequest.coachContact.beschikbaarheid}</p>
                     )}
@@ -482,7 +573,7 @@ function HelpRequests({ embedded = false }) {
                   Sluiten
                 </button>
               </>
-            ) : (
+            ) : selectedStudentRequest ? (
               <>
                 <p className="help-dialog__privacy">
                   <LockIcon size={12} /> De hulpvraag is anoniem. Vertel waarom jij hierbij kunt helpen.
@@ -539,6 +630,28 @@ function HelpRequests({ embedded = false }) {
                       setCoachContact((current) => ({ ...current, beschikbaarheid: event.target.value }))
                     }}
                   />
+                  <fieldset className="help-match-form__days">
+                    <legend>Op welke dagen kun jij? <span aria-hidden="true">*</span></legend>
+                    <p>Kies een dag die ook bij de student beschikbaar is.</p>
+                    <div>
+                      {AVAILABLE_DAYS.map((day) => (
+                        <label key={day.value}>
+                          <input
+                            type="checkbox"
+                            value={day.value}
+                            checked={coachAvailableDays.includes(day.value)}
+                            onChange={(event) => {
+                              setCoachAvailableDays((current) => event.target.checked
+                                ? [...current, day.value]
+                                : current.filter((selectedDay) => selectedDay !== day.value))
+                              setMatchError('')
+                            }}
+                          />
+                          {day.label}
+                        </label>
+                      ))}
+                    </div>
+                  </fieldset>
                   {matchError && <p className="help-match-form__error" id="match-motivation-error" role="alert">{matchError}</p>}
                   <div className="help-dialog__actions">
                     <button type="button" className="help-dialog__secondary" onClick={closeDialog}>
@@ -550,6 +663,11 @@ function HelpRequests({ embedded = false }) {
                   </div>
                 </form>
               </>
+            ) : (
+              <div className="help-dialog__example-note">
+                <p>Dit is een voorbeeldvraag. Alleen gepubliceerde studentvragen kunnen een matchverzoek ontvangen.</p>
+                <button type="button" className="help-dialog__primary" onClick={closeDialog}>Sluiten</button>
+              </div>
             )}
           </div>
         </div>

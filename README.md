@@ -23,5 +23,17 @@ npm run build
 ## Hulpvragen
 
 Studenten kunnen via het portaal een hulpvraag plaatsen en beheren. Hun open
-vragen zijn zichtbaar in het peercoach-overzicht op `/hulpvragen`. Totdat er
-een backend is aangesloten, worden hulpvragen lokaal in de browser bewaard.
+vragen zijn zichtbaar voor andere studenten in het peercoach-overzicht op
+`/hulpvragen`. Bij het plaatsen kiezen studenten hun beschikbare weekdagen;
+een matchverzoek kan alleen worden ingediend als de peercoach minstens één
+zelfde dag kiest. Docenten kunnen de aanvrager en contactgegevens zien. Bij
+het goedkeuren kiest de docent ook de starttijd. De afspraak wordt ingepland op
+de eerstvolgende datum van de gekozen gedeelde weekdag. Beide studenten krijgen
+een notificatie en zien de datum en tijd in hun PeerCoach-rooster.
+
+Voor het testen kun je op de inlogpagina **Vul testaccount Kai Verstappen in**
+kiezen. Het account gebruikt `kai.verstappen@student.zadkine.nl`; in dit
+demoportaal wordt het wachtwoord niet gecontroleerd. Totdat er een backend is
+aangesloten, worden accountsessies, hulpvragen en matchverzoeken lokaal in de
+browser bewaard. Test twee accounts daarom in dezelfde browser en herlaad de
+pagina of gebruik een tweede tab om wijzigingen te zien.

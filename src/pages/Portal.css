@@ -531,6 +531,30 @@
   border-bottom: 1px solid #f0f2f4;
 }
 
+.portal-upcoming-meeting {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) minmax(140px, 0.7fr) minmax(140px, 1fr);
+  gap: 12px;
+  align-items: center;
+  padding: 14px 0;
+  border-bottom: 1px solid #f0f2f4;
+  color: #586b7d;
+  font-size: 11px;
+}
+
+.portal-upcoming-meeting:last-child {
+  border-bottom: 0;
+}
+
+.portal-upcoming-meeting time {
+  color: #32485d;
+  font-weight: 750;
+}
+
+.portal-upcoming-meeting strong {
+  color: #34495e;
+}
+
 .portal-schedule__item:last-child {
   border-bottom: 0;
 }
@@ -892,6 +916,12 @@
   white-space: pre-wrap;
 }
 
+.portal-match-card__requester {
+  margin: 0 0 10px;
+  color: #34495e;
+  font-size: 11px;
+}
+
 .portal-match-card__question {
   display: -webkit-box;
   margin: 0 0 10px;
@@ -917,6 +947,25 @@
 
 .portal-match-actions {
   justify-content: flex-end;
+}
+
+.portal-match-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #596c7f;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.portal-match-time input {
+  min-height: 34px;
+  padding: 0 8px;
+  border: 1px solid #dfe5e9;
+  border-radius: 7px;
+  background: #fff;
+  color: #253b50;
+  font: inherit;
 }
 
 .portal-match-actions__reject,
@@ -1499,8 +1548,23 @@
     width: 100%;
   }
 
+  .portal-match-time {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .portal-match-time input {
+    flex: 1;
+    max-width: 180px;
+  }
+
   .portal-match-actions button {
     flex: 1;
+  }
+
+  .portal-upcoming-meeting {
+    grid-template-columns: 1fr;
+    gap: 5px;
   }
 
   .portal-card--notifications .portal-notifications {
