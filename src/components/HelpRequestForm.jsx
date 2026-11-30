@@ -46,6 +46,7 @@ export default function HelpRequestForm({
   initialValue = {},
   buttonText = 'Opslaan',
   onSave,
+  onCancel,
 }) {
   const [request, setRequest] = useState({
     titel: initialValue.titel ?? '',
@@ -156,7 +157,13 @@ export default function HelpRequestForm({
         Je hulpvraag wordt alleen in deze browser opgeslagen. Deel geen persoonlijke gegevens in je omschrijving.
       </p>
       <div className="request-form__actions">
-        <a className="request-button request-button--secondary" href="/mijn-hulpvragen">Annuleren</a>
+        <button
+          className="request-button request-button--secondary"
+          type="button"
+          onClick={onCancel}
+        >
+          Annuleren
+        </button>
         <button className="request-button request-button--primary" type="submit">{buttonText}</button>
       </div>
     </form>

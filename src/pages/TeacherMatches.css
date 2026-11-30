@@ -1,0 +1,266 @@
+.teacher-matches {
+  color: #263d52;
+}
+
+.teacher-matches__header {
+  margin-bottom: 24px;
+}
+
+.teacher-matches__header h1 {
+  margin: 0;
+  color: #1d3145;
+  font-family: var(--font-heading);
+  font-size: clamp(24px, 3vw, 32px);
+  letter-spacing: -0.8px;
+}
+
+.teacher-matches__header > p:last-child {
+  max-width: 650px;
+  margin: 9px 0 0;
+  color: #71808e;
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.teacher-matches__notice {
+  margin: 0 0 18px;
+  padding: 12px 14px;
+  border: 1px solid #d5e9dd;
+  border-radius: 9px;
+  background: #f0f8f3;
+  color: #317052;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.teacher-matches__section-heading {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 12px;
+}
+
+.teacher-matches__section-heading h2 {
+  margin: 0;
+  color: #263d52;
+  font-size: 16px;
+}
+
+.teacher-matches__section-heading > span {
+  display: grid;
+  min-width: 23px;
+  height: 23px;
+  padding: 0 6px;
+  place-items: center;
+  border-radius: 999px;
+  background: #fff0e9;
+  color: #c85a36;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.teacher-matches__list {
+  display: grid;
+  gap: 14px;
+}
+
+.teacher-match-card,
+.teacher-matches__empty {
+  padding: 19px;
+  border: 1px solid #e4e9ec;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 6px 18px rgba(27, 47, 66, 0.04);
+}
+
+.teacher-match-card__heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.teacher-match-card__heading > div {
+  min-width: 0;
+}
+
+.teacher-match-card__heading p {
+  margin: 0 0 4px;
+  color: #8794a0;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+}
+
+.teacher-match-card__heading h2 {
+  margin: 0;
+  color: #263d52;
+  font-size: 15px;
+}
+
+.teacher-match-card__heading > span {
+  flex: 0 0 auto;
+  padding: 6px 9px;
+  border-radius: 999px;
+  background: #fff3d8;
+  color: #8a641e;
+  font-size: 9px;
+  font-weight: 800;
+}
+
+.teacher-match-card__description {
+  margin: 12px 0 0;
+  color: #637487;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.teacher-match-card__students {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 24px;
+  margin: 16px 0 0;
+  padding: 13px;
+  border-radius: 9px;
+  background: #f7f9fa;
+}
+
+.teacher-match-card__students > div {
+  display: grid;
+  gap: 4px;
+}
+
+.teacher-match-card__students dt {
+  color: #8794a0;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.45px;
+  text-transform: uppercase;
+}
+
+.teacher-match-card__students dd {
+  margin: 0;
+  color: #34495e;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.teacher-match-card__form {
+  margin-top: 16px;
+  padding-top: 15px;
+  border-top: 1px solid #edf0f2;
+}
+
+.teacher-match-card__form h3 {
+  margin: 0 0 10px;
+  color: #34495e;
+  font-size: 11px;
+}
+
+.teacher-match-card__fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.teacher-match-card__fields label {
+  display: grid;
+  gap: 5px;
+  color: #526579;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.teacher-match-card__fields input {
+  min-height: 38px;
+  box-sizing: border-box;
+  padding: 7px 9px;
+  border: 1px solid #dfe5e9;
+  border-radius: 7px;
+  background: #fff;
+  color: #263d52;
+  font: inherit;
+  font-size: 11px;
+}
+
+.teacher-match-card__hint,
+.teacher-match-card__error {
+  margin: 8px 0 0;
+  color: #84919d;
+  font-size: 9px;
+  line-height: 1.5;
+}
+
+.teacher-match-card__error {
+  color: #a53d32;
+  font-weight: 700;
+}
+
+.teacher-match-card__form > button {
+  min-height: 38px;
+  margin-top: 12px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #f06a3b 0%, #d95128 100%);
+  box-shadow: 0 8px 18px -8px rgba(217, 81, 40, 0.65);
+  color: #fff;
+  cursor: pointer;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.teacher-match-card__form > button:hover {
+  filter: brightness(1.05);
+}
+
+.teacher-match-card__form > button:focus-visible,
+.teacher-match-card__fields input:focus-visible {
+  outline: 2px solid #d95128;
+  outline-offset: 2px;
+}
+
+.teacher-matches__empty {
+  padding: 35px 20px;
+  border-style: dashed;
+  box-shadow: none;
+  text-align: center;
+}
+
+.teacher-matches__empty > span {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  margin: 0 auto 12px;
+  place-items: center;
+  border-radius: 50%;
+  background: #eef7f2;
+  color: #4a9b83;
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.teacher-matches__empty h2 {
+  margin: 0;
+  color: #34495e;
+  font-size: 14px;
+}
+
+.teacher-matches__empty p {
+  margin: 7px 0 0;
+  color: #84919d;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+@media (max-width: 600px) {
+  .teacher-match-card__heading {
+    flex-direction: column;
+  }
+
+  .teacher-match-card__students,
+  .teacher-match-card__fields {
+    grid-template-columns: 1fr;
+  }
+}

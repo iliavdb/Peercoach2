@@ -22,6 +22,26 @@ npm run build
 
 ## Hulpvragen
 
-Studenten kunnen via het portaal een hulpvraag plaatsen en beheren. Hun open
-vragen zijn zichtbaar in het peercoach-overzicht op `/hulpvragen`. Totdat er
+Studenten kunnen via het portaal een hulpvraag plaatsen en beheren. Het plaatsen
+en bewerken blijft binnen het portaal. Hun open vragen zijn zichtbaar in het
+peercoach-overzicht op `/hulpvragen`. Totdat er
 een backend is aangesloten, worden hulpvragen lokaal in de browser bewaard.
+Elke hulpvraag wordt gekoppeld aan het ingelogde account. Alleen de maker ziet
+de vraag onder `Mijn hulpvragen`; open gepubliceerde vragen zijn zichtbaar in
+het peercoach-overzicht.
+Docenten met een `@tcrmbo.nl`-account kunnen daar open hulpvragen verwijderen.
+Na bevestiging worden opgeslagen studentvragen direct verwijderd en verborgen
+demo-hulpvragen ook na het herladen niet opnieuw getoond.
+Wanneer een andere student een gepubliceerde hulpvraag oppakt, komt het
+matchverzoek op de docentpagina `Matchverzoeken` in het portaal. De docent ziet
+beide studenten, kiest een datum en tijd en keurt de match goed. Daarna krijgen
+beide studenten een melding en verschijnt het begeleidingsmoment in hun rooster.
+Na goedkeuring kan de student die de match oppakt per begeleidingsmoment
+een verslag opslaan met datum, onderwerpen, voortgang, vervolgafspraken en
+opmerkingen. Opgeslagen verslagen kunnen worden teruggelezen en aangepast.
+Na minimaal één opgeslagen verslag kan de peercoach de begeleiding afronden.
+Daarna blijft het traject met alle verslagen beschikbaar via
+`/mijn-begeleidingen`. Docenten kunnen via `/docent/begeleidingen` actieve
+voortgang en afgeronde eindverslagen bekijken. De status van een studentvraag
+wordt bijgewerkt naar 'In behandeling' en na afronding naar 'Afgerond'.
+Gegevens blijven in deze demo in dezelfde browser opgeslagen.

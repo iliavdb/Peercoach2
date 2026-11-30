@@ -1,6 +1,20 @@
 import { useEffect, useState } from 'react'
 import logo from '../assets/logo.png'
-import { loadHelpRequests } from '../utils/helpRequestStorage.js'
+import {
+  deleteOpenHelpRequest,
+  getCurrentUserEmail,
+  isTeacherAccount,
+  isStudentAccount,
+  loadHelpRequests,
+  loadRemovedOpenHelpRequestIds,
+} from '../utils/helpRequestStorage.js'
+import CoachingReportSection from '../components/CoachingReportSection.jsx'
+import {
+  claimHelpRequest,
+  loadClaimedHelpRequestIds,
+  loadCompletedHelpRequestIds,
+  loadGuidanceStatus,
+} from '../utils/coachingReportStorage.js'
 import './HelpRequests.css'
 
 const CATEGORIES = [
@@ -123,14 +137,23 @@ function HelpRequests() {
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState('Alle vragen')
   const [selectedRequest, setSelectedRequest] = useState(null)
-  const [matchedIds, setMatchedIds] = useState([])
-  const [studentRequests] = useState(loadHelpRequests)
+  const [matchedIds, setMatchedIds] = useState(loadClaimedHelpRequestIds)
+  const [studentRequests, setStudentRequests] = useState(loadHelpRequests)
+  const [removedRequestIds, setRemovedRequestIds] = useState(loadRemovedOpenHelpRequestIds)
+  const [teacherView] = useState(isTeacherAccount)
+  const [matchError, setMatchError] = useState('')
+  const [requestToDelete, setRequestToDelete] = useState(null)
+  const [deleteError, setDeleteError] = useState('')
+  const [deleteNotice, setDeleteNotice] = useState('')
+  const completedRequestIds = new Set(loadCompletedHelpRequestIds().map(String))
+  const removedRequestIdSet = new Set(removedRequestIds.map(String))
 
   const allRequests = [
     ...studentRequests
       .filter((request) => request.status === 'open')
       .map((request) => ({
         id: `student-${request.id}`,
+        sourceId: request.id,
         category: 'Studie & vakken',
         title: request.titel,
         summary: request.omschrijving,
@@ -143,19 +166,46 @@ function HelpRequests() {
         wanted: request.taal ? `Hulp bij ${request.taal}` : 'Uitleg en samen oefenen',
         isNew: true,
       })),
-    ...OPEN_HELP_REQUESTS,
+    ...OPEN_HELP_REQUESTS
+      .filter((request) => (
+        !completedRequestIds.has(String(request.id)) &&
+        !removedRequestIdSet.has(String(request.id))
+      ))
+      .map((request) => ({ ...request, sourceId: request.id })),
   ]
 
   useEffect(() => {
-    if (!selectedRequest) return undefined
+    function refreshStoredData(event) {
+      if (!event.key || event.key === 'peercoach_actieve_begeleidingen') {
+        setMatchedIds(loadClaimedHelpRequestIds())
+      }
+
+      if (!event.key || event.key === 'peercoach_hulpvragen') {
+        setStudentRequests(loadHelpRequests())
+      }
+
+      if (!event.key || event.key === 'peercoach_verwijderde_open_hulpvragen') {
+        setRemovedRequestIds(loadRemovedOpenHelpRequestIds())
+      }
+    }
+
+    window.addEventListener('storage', refreshStoredData)
+    return () => window.removeEventListener('storage', refreshStoredData)
+  }, [])
+
+  useEffect(() => {
+    if (!selectedRequest && !requestToDelete) return undefined
 
     const handleKeyDown = (event) => {
-      if (event.key === 'Escape') setSelectedRequest(null)
+      if (event.key === 'Escape') {
+        setSelectedRequest(null)
+        setRequestToDelete(null)
+      }
     }
 
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [selectedRequest])
+  }, [selectedRequest, requestToDelete])
 
   const normalizedQuery = query.trim().toLowerCase()
   const filteredRequests = allRequests.filter((request) => {
@@ -167,15 +217,64 @@ function HelpRequests() {
     return matchesCategory && matchesQuery
   })
 
-  const selectedIsMatched = selectedRequest ? matchedIds.includes(selectedRequest.id) : false
+  const selectedIsMatched = selectedRequest
+    ? matchedIds.some((id) => String(id) === String(selectedRequest.sourceId ?? selectedRequest.id))
+    : false
+  const selectedGuidanceStatus = selectedRequest
+    ? loadGuidanceStatus(selectedRequest.sourceId ?? selectedRequest.id)
+    : null
+  const selectedIsPending = selectedGuidanceStatus?.status === 'wacht_op_docent'
+  const selectedRequestOwner = selectedRequest
+    ? studentRequests.find(
+      (request) => String(request.id) === String(selectedRequest.sourceId ?? selectedRequest.id),
+    )?.aangemaaktDoor
+    : ''
+  const canAcceptSelectedRequest = (
+    isStudentAccount() &&
+    selectedRequestOwner !== getCurrentUserEmail()
+  )
 
-  const closeDialog = () => setSelectedRequest(null)
+  const closeDialog = () => {
+    setSelectedRequest(null)
+    setMatchError('')
+  }
 
   const matchRequest = () => {
     if (!selectedRequest) return
+    const helpRequestId = selectedRequest.sourceId ?? selectedRequest.id
+
+    if (!claimHelpRequest(helpRequestId, {
+      title: selectedRequest.title,
+      subject: selectedRequest.level,
+    })) {
+      setMatchError('Deze hulpvraag is al actief of kon niet worden opgeslagen. Vernieuw de pagina en probeer het opnieuw.')
+      return
+    }
+
     setMatchedIds((current) =>
-      current.includes(selectedRequest.id) ? current : [...current, selectedRequest.id],
+      current.some((id) => String(id) === String(helpRequestId))
+        ? current
+        : [...current, helpRequestId],
     )
+    setStudentRequests(loadHelpRequests())
+    setMatchError('')
+  }
+
+  function confirmDeleteRequest() {
+    if (!requestToDelete || !teacherView) return
+
+    const helpRequestId = requestToDelete.sourceId ?? requestToDelete.id
+    if (!deleteOpenHelpRequest(helpRequestId)) {
+      setDeleteError('Verwijderen is niet gelukt. Alleen docenten kunnen open hulpvragen verwijderen.')
+      return
+    }
+
+    setStudentRequests(loadHelpRequests())
+    setRemovedRequestIds(loadRemovedOpenHelpRequestIds())
+    setRequestToDelete(null)
+    setSelectedRequest(null)
+    setDeleteError('')
+    setDeleteNotice('De open hulpvraag is verwijderd.')
   }
 
   return (
@@ -193,6 +292,9 @@ function HelpRequests() {
             <LockIcon size={12} />
             Peercoach-weergave
           </span>
+          <a className="help-topbar__link" href="/mijn-begeleidingen">
+            Mijn begeleidingen
+          </a>
           <a className="help-topbar__link" href="/portaal">
             Naar het portaal
           </a>
@@ -208,6 +310,8 @@ function HelpRequests() {
             ziet alleen de inhoud, nooit wie de vraag stelt.
           </p>
         </section>
+
+        {deleteNotice && <p className="help-delete-notice" role="status">{deleteNotice}</p>}
 
       <section className="help-privacy" aria-labelledby="help-privacy-title">
         <span className="help-privacy__icon">
@@ -276,7 +380,9 @@ function HelpRequests() {
         <div className="help-grid">
           {filteredRequests.map((request) => {
             const style = CATEGORY_STYLES[request.category]
-            const isMatched = matchedIds.includes(request.id)
+            const isMatched = matchedIds.some(
+              (id) => String(id) === String(request.sourceId ?? request.id),
+            )
 
             return (
               <article className={`help-card${isMatched ? ' help-card--matched' : ''}`} key={request.id}>
@@ -303,14 +409,32 @@ function HelpRequests() {
 
                 <div className="help-card__footer">
                   <span className="help-card__wanted">{request.wanted}</span>
-                  <button type="button" className="help-card__button" onClick={() => setSelectedRequest(request)}>
-                    Bekijk vraag <span aria-hidden="true">→</span>
-                  </button>
+                  <div className="help-card__actions">
+                    <button type="button" className="help-card__button" onClick={() => setSelectedRequest(request)}>
+                      Bekijk vraag <span aria-hidden="true">→</span>
+                    </button>
+                    {teacherView && (
+                      <button
+                        type="button"
+                        className="help-card__delete"
+                        onClick={() => {
+                          setRequestToDelete(request)
+                          setDeleteError('')
+                          setDeleteNotice('')
+                        }}
+                      >
+                        Verwijderen
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 {isMatched && (
                   <p className="help-card__matched-note">
-                    <span aria-hidden="true">✓</span> Jij hebt aangegeven deze vraag op te pakken
+                    <span aria-hidden="true">✓</span>{' '}
+                    {selectedGuidanceStatus?.status === 'afgerond'
+                      ? 'Begeleiding afgerond'
+                      : 'Jij hebt aangegeven deze vraag op te pakken'}
                   </p>
                 )}
               </article>
@@ -385,13 +509,25 @@ function HelpRequests() {
                     ✓
                   </span>
                   <div>
-                    <strong>Top, je pakt deze vraag op!</strong>
+                    <strong>
+                      {selectedIsPending
+                        ? 'Je matchverzoek wacht op goedkeuring van een docent.'
+                        : selectedGuidanceStatus?.status === 'afgerond'
+                        ? 'Dit begeleidingstraject is afgerond.'
+                        : 'Top, je pakt deze vraag op!'}
+                    </strong>
                     <p>
-                      De leerling krijgt een melding dat een peercoach wil helpen. Jullie namen
-                      worden pas zichtbaar nadat de match is bevestigd.
+                      {selectedIsPending
+                        ? 'Na goedkeuring ontvangen jij en de andere student een notificatie. De docent plant dan ook de dag en tijd in jullie rooster.'
+                        : 'Deze hulpvraag staat nu bij jouw actieve begeleiding. Voeg na elk moment een verslag toe om onderwerpen, voortgang en vervolgafspraken vast te leggen.'}
                     </p>
                   </div>
                 </div>
+                {!selectedIsPending && (
+                  <CoachingReportSection
+                    helpRequestId={selectedRequest.sourceId ?? selectedRequest.id}
+                  />
+                )}
                 <button type="button" className="help-dialog__primary" onClick={closeDialog}>
                   Sluiten
                 </button>
@@ -401,17 +537,62 @@ function HelpRequests() {
                 <p className="help-dialog__privacy">
                   <LockIcon size={12} /> De leerling blijft anoniem tot jullie matchen.
                 </p>
+                {matchError && <p className="help-match-form__error" role="alert">{matchError}</p>}
                 <div className="help-dialog__actions">
                   <button type="button" className="help-dialog__secondary" onClick={closeDialog}>
                     Misschien later
                   </button>
-                  <button type="button" className="help-dialog__primary" onClick={matchRequest}>
-                    Ik wil deze vraag oppakken
-                  </button>
+                  {canAcceptSelectedRequest ? (
+                    <button type="button" className="help-dialog__primary" onClick={matchRequest}>
+                      Vraag docent om match goed te keuren
+                    </button>
+                  ) : (
+                    <p className="help-match-form__error" role="status">
+                      {isTeacherAccount()
+                        ? 'Docenten keuren matchverzoeken goed via de pagina Matchverzoeken.'
+                        : selectedRequestOwner === getCurrentUserEmail()
+                          ? 'Je kunt je eigen hulpvraag niet oppakken.'
+                          : 'Alleen ingelogde studenten kunnen een hulpvraag oppakken.'}
+                    </p>
+                  )}
                 </div>
               </>
             )}
           </div>
+        </div>
+      )}
+      {requestToDelete && (
+        <div className="help-dialog-backdrop" onClick={() => setRequestToDelete(null)}>
+          <section
+            className="help-dialog help-delete-dialog"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="delete-help-request-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <h2 id="delete-help-request-title">Hulpvraag verwijderen?</h2>
+            <p>
+              Weet je zeker dat je &ldquo;{requestToDelete.title}&rdquo; wilt verwijderen?
+              Deze actie kan niet ongedaan worden gemaakt.
+            </p>
+            {deleteError && <p className="help-match-form__error" role="alert">{deleteError}</p>}
+            <div className="help-dialog__actions">
+              <button
+                type="button"
+                className="help-dialog__secondary"
+                onClick={() => setRequestToDelete(null)}
+              >
+                Annuleren
+              </button>
+              <button
+                type="button"
+                className="help-dialog__primary"
+                onClick={confirmDeleteRequest}
+              >
+                Ja, verwijderen
+              </button>
+            </div>
+          </section>
         </div>
       )}
       </main>

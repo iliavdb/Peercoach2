@@ -1,28 +1,34 @@
 import HelpRequestForm from '../components/HelpRequestForm.jsx'
-import { getHelpRequest, updateHelpRequest } from '../utils/helpRequestStorage.js'
+import { getMyHelpRequest, updateMyHelpRequest } from '../utils/helpRequestStorage.js'
 
-export default function HelpRequestEdit({ id }) {
-  const request = getHelpRequest(id)
+export default function HelpRequestEdit({ id, onSaved, onCancel }) {
+  const request = getMyHelpRequest(id)
 
-  if (!request || request.status === 'afgerond') {
+  if (!request || request.status !== 'open') {
     return (
       <section className="request-page">
         <div className="request-panel request-empty">
-          <h1>{request ? 'Deze vraag is afgerond' : 'Hulpvraag niet gevonden'}</h1>
+          <h1>{request ? 'Deze hulpvraag kan niet worden bewerkt' : 'Hulpvraag niet gevonden'}</h1>
           <p>
             {request
-              ? 'Afgeronde hulpvragen kunnen niet meer worden bewerkt.'
+              ? 'Zodra een matchverzoek is ingediend of de begeleiding is gestart, kan deze vraag niet meer worden bewerkt.'
               : 'Deze vraag bestaat niet meer of is verwijderd.'}
           </p>
-          <a className="request-button request-button--primary" href="/mijn-hulpvragen">Terug naar mijn hulpvragen</a>
+          <button
+            className="request-button request-button--primary"
+            type="button"
+            onClick={onCancel}
+          >
+            Terug naar mijn hulpvragen
+          </button>
         </div>
       </section>
     )
   }
 
   function saveChanges(changes) {
-    if (!updateHelpRequest(request.id, changes)) return false
-    window.location.assign('/mijn-hulpvragen?melding=bijgewerkt')
+    if (!updateMyHelpRequest(request.id, changes)) return false
+    onSaved?.()
     return true
   }
 
@@ -38,6 +44,7 @@ export default function HelpRequestEdit({ id }) {
           initialValue={request}
           buttonText="Wijzigingen opslaan"
           onSave={saveChanges}
+          onCancel={onCancel}
         />
       </div>
     </section>

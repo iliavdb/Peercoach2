@@ -5,7 +5,7 @@
   --portal-line: #e9edf0;
   display: flex;
   min-height: 100vh;
-  background: #f7f8fa;
+  background: #fff;
   color: var(--portal-dark);
 }
 
@@ -17,6 +17,7 @@
   height: 100vh;
   flex: 0 0 248px;
   flex-direction: column;
+  overflow-y: auto;
   padding: 28px 17px 18px;
   border-right: 1px solid var(--portal-line);
   background: #fff;

@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
-import { deleteHelpRequest, loadHelpRequests } from '../utils/helpRequestStorage.js'
+import { deleteMyHelpRequest, loadMyHelpRequests } from '../utils/helpRequestStorage.js'
 
 const STATUS_META = {
   open: { label: 'Open', className: 'request-badge--open' },
+  match_in_afwachting: { label: 'Wacht op docent', className: 'request-badge--progress' },
   in_behandeling: { label: 'In behandeling', className: 'request-badge--progress' },
   afgerond: { label: 'Afgerond', className: 'request-badge--done' },
 }
@@ -24,8 +25,12 @@ function formatDate(value) {
   }).format(date)
 }
 
-export default function HelpRequestOverview() {
-  const [requests, setRequests] = useState(loadHelpRequests)
+export default function HelpRequestOverview({
+  onCreate,
+  onEdit,
+  successNotice = '',
+}) {
+  const [requests, setRequests] = useState(loadMyHelpRequests)
   const [requestToDelete, setRequestToDelete] = useState(null)
   const [notice, setNotice] = useState(
     () => new URLSearchParams(window.location.search).get('melding'),
@@ -46,10 +51,21 @@ export default function HelpRequestOverview() {
     return () => document.removeEventListener('keydown', handleKeyDown)
   }, [requestToDelete])
 
+  useEffect(() => {
+    function refreshRequests(event) {
+      if (!event.key || event.key === 'peercoach_hulpvragen') {
+        setRequests(loadMyHelpRequests())
+      }
+    }
+
+    window.addEventListener('storage', refreshRequests)
+    return () => window.removeEventListener('storage', refreshRequests)
+  }, [])
+
   function confirmDelete() {
     if (!requestToDelete) return
 
-    if (!deleteHelpRequest(requestToDelete.id)) {
+    if (!deleteMyHelpRequest(requestToDelete.id)) {
       setDeleteError('Verwijderen is niet gelukt. Vernieuw de pagina en probeer het opnieuw.')
       setRequestToDelete(null)
       return
@@ -71,10 +87,18 @@ export default function HelpRequestOverview() {
           <h1 id="my-requests-title">Mijn hulpvragen</h1>
           <p>Volg de status van je vragen. Open vragen zijn zichtbaar voor peercoaches.</p>
         </div>
-        <a className="request-button request-button--primary" href="/hulpvraag/nieuw">+ Nieuwe hulpvraag</a>
+        <button
+          className="request-button request-button--primary"
+          type="button"
+          onClick={onCreate}
+        >
+          + Nieuwe hulpvraag
+        </button>
       </div>
 
-      {notice && NOTICES[notice] && <p className="request-notice" role="status">{NOTICES[notice]}</p>}
+      {(successNotice || notice) && NOTICES[successNotice || notice] && (
+        <p className="request-notice" role="status">{NOTICES[successNotice || notice]}</p>
+      )}
       {deleteError && <p className="request-alert" role="alert">{deleteError}</p>}
 
       {sortedRequests.length === 0 ? (
@@ -82,13 +106,19 @@ export default function HelpRequestOverview() {
           <span aria-hidden="true">✦</span>
           <h2>Je hebt nog geen hulpvragen</h2>
           <p>Plaats je eerste vraag en een peercoach kan met je meedenken.</p>
-          <a className="request-button request-button--primary" href="/hulpvraag/nieuw">Nu een hulpvraag plaatsen</a>
+          <button
+            className="request-button request-button--primary"
+            type="button"
+            onClick={onCreate}
+          >
+            Nu een hulpvraag plaatsen
+          </button>
         </div>
       ) : (
         <div className="request-list">
           {sortedRequests.map((request) => {
             const status = STATUS_META[request.status] ?? STATUS_META.open
-            const canEdit = request.status !== 'afgerond'
+            const canEdit = request.status === 'open'
 
             return (
               <article className="request-card" key={request.id}>
@@ -104,11 +134,23 @@ export default function HelpRequestOverview() {
                 <p className="request-card__date">Geplaatst op {formatDate(request.aangemaaktOp)}</p>
                 {canEdit ? (
                   <div className="request-card__actions">
-                    <a className="request-button request-button--secondary" href={`/hulpvraag/${encodeURIComponent(request.id)}/bewerk`}>Bewerken</a>
+                    <button
+                      className="request-button request-button--secondary"
+                      type="button"
+                      onClick={() => onEdit(request.id)}
+                    >
+                      Bewerken
+                    </button>
                     <button className="request-button request-button--danger" type="button" onClick={() => setRequestToDelete(request)}>Verwijderen</button>
                   </div>
                 ) : (
-                  <p className="request-card__locked">Afgerond — niet meer aan te passen.</p>
+                  <p className="request-card__locked">
+                    {request.status === 'match_in_afwachting'
+                      ? 'Er is een matchverzoek ingediend. Je vraag staat klaar voor beoordeling door een docent.'
+                      : request.status === 'in_behandeling'
+                        ? 'Er is een match goedgekeurd. De begeleiding is in behandeling.'
+                        : 'Afgerond — niet meer aan te passen.'}
+                  </p>
                 )}
               </article>
             )

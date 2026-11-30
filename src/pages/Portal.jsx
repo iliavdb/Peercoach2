@@ -1,6 +1,13 @@
 import { useEffect, useState } from 'react'
 import logo from '../assets/logo.png'
+import HelpRequestOverview from './HelpRequestOverview.jsx'
+import HelpRequestNew from './HelpRequestNew.jsx'
+import HelpRequestEdit from './HelpRequestEdit.jsx'
+import TeacherMatches from './TeacherMatches.jsx'
+import { loadApprovedMatchesForUser } from '../utils/coachingReportStorage.js'
 import './Portal.css'
+
+const MATCH_NOTIFICATION_READ_KEY = 'peercoach_match_notificaties_gelezen'
 
 const navigation = [
   { id: 'overzicht', label: 'Overzicht', icon: '⌂' },
@@ -8,6 +15,7 @@ const navigation = [
   { id: 'meldingen', label: 'Notificaties', icon: '♧' },
   { id: 'instellingen', label: 'Instellingen', icon: '⚙' },
   { id: 'account', label: 'Mijn account', icon: '◉' },
+  { id: 'mijn-hulpvragen', label: 'Mijn hulpvragen', icon: '✎' },
 ]
 
 const schedules = {
@@ -38,7 +46,7 @@ const settingOptions = [
 ]
 
 function getStoredUser() {
-  const email = localStorage.getItem('email') || ''
+  const email = localStorage.getItem('email') || sessionStorage.getItem('email') || ''
   if (/^[^\s@]+@student\.zadkine\.nl$/i.test(email)) {
     return { email, role: 'student' }
   }
@@ -49,24 +57,80 @@ function getStoredUser() {
   return null
 }
 
-function Portal() {
+function loadReadMatchNotificationIds() {
+  try {
+    const raw = localStorage.getItem(MATCH_NOTIFICATION_READ_KEY)
+    const ids = raw ? JSON.parse(raw) : []
+    return Array.isArray(ids) ? ids : []
+  } catch {
+    return []
+  }
+}
+
+function formatMatchDate(value) {
+  const date = new Date(`${value}T00:00:00`)
+  return new Intl.DateTimeFormat('nl-NL', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  }).format(date)
+}
+
+function getEndTime(value, durationMinutes = 60) {
+  const [hours, minutes] = value.split(':').map(Number)
+  const endMinutes = (hours * 60 + minutes + durationMinutes) % (24 * 60)
+  return `${String(Math.floor(endMinutes / 60)).padStart(2, '0')}:${String(endMinutes % 60).padStart(2, '0')}`
+}
+
+function Portal({ initialPage = 'overzicht', initialRequestId = null }) {
   const [user] = useState(getStoredUser)
-  const [activePage, setActivePage] = useState('overzicht')
+  const [activePage, setActivePage] = useState(initialPage)
+  const [editingRequestId, setEditingRequestId] = useState(initialRequestId)
+  const [requestNotice, setRequestNotice] = useState('')
   const [notifications, setNotifications] = useState(initialNotifications)
   const [settings, setSettings] = useState(settingOptions)
+  const [approvedMatches, setApprovedMatches] = useState(
+    () => loadApprovedMatchesForUser(user?.email),
+  )
+  const [readMatchNotificationIds, setReadMatchNotificationIds] = useState(
+    loadReadMatchNotificationIds,
+  )
 
   useEffect(() => {
-    if (!user) {
+    if (!user || (activePage === 'docent-matches' && user.role !== 'docent')) {
       window.location.replace('/login')
     }
+  }, [activePage, user])
+
+  useEffect(() => {
+    function refreshMatchData(event) {
+      if (
+        !event.key ||
+        event.key === 'peercoach_actieve_begeleidingen' ||
+        event.key === 'peercoach_hulpvragen'
+      ) {
+        setApprovedMatches(loadApprovedMatchesForUser(user?.email))
+      }
+
+      if (!event.key || event.key === MATCH_NOTIFICATION_READ_KEY) {
+        setReadMatchNotificationIds(loadReadMatchNotificationIds())
+      }
+    }
+
+    window.addEventListener('storage', refreshMatchData)
+    return () => window.removeEventListener('storage', refreshMatchData)
   }, [user])
 
   if (!user) return null
 
   const isStudent = user.role === 'student'
+  if (activePage === 'docent-matches' && isStudent) return null
+  const portalNavigation = isStudent
+    ? navigation
+    : [...navigation, { id: 'docent-matches', label: 'Matchverzoeken', icon: '✓' }]
   const firstName = isStudent ? `Student ${user.email.split('@')[0]}` : user.email.split('@')[0]
   const roleLabel = isStudent ? 'Student' : 'Docent'
-  const unreadCount = notifications.filter((notification) => notification.unread).length
   const today = new Intl.DateTimeFormat('nl-NL', {
     weekday: 'long',
     day: 'numeric',
@@ -74,21 +138,75 @@ function Portal() {
   }).format(new Date())
   const dayName = new Intl.DateTimeFormat('nl-NL', { weekday: 'long' }).format(new Date())
   const schedule = schedules[user.role]
+  const matchNotifications = approvedMatches.map((match) => {
+    const counterpart = user.email === match.peercoachIdentity
+      ? match.requestOwnerEmail
+      : match.peercoachIdentity
+    const readId = `${user.email}:${match.id}`
+
+    return {
+      id: `match-${match.id}`,
+      matchReadId: readId,
+      title: 'Je match is goedgekeurd',
+      text: `Je afspraak met ${counterpart || 'de andere student'} voor "${match.requestTitle}" is op ${formatMatchDate(match.scheduledDate)} om ${match.scheduledTime}.`,
+      time: `${formatMatchDate(match.scheduledDate)} · ${match.scheduledTime}`,
+      unread: !readMatchNotificationIds.includes(readId),
+      icon: '✓',
+    }
+  })
+  const allNotifications = [...matchNotifications, ...notifications]
+  const unreadCount = allNotifications.filter((notification) => notification.unread).length
 
   const logout = () => {
     localStorage.removeItem('email')
     localStorage.removeItem('rememberMe')
+    sessionStorage.removeItem('email')
     window.location.assign('/login')
   }
 
   const markAllRead = () => {
     setNotifications((current) => current.map((notification) => ({ ...notification, unread: false })))
+    const readIds = [
+      ...new Set([
+        ...readMatchNotificationIds,
+        ...matchNotifications.map((notification) => notification.matchReadId),
+      ]),
+    ]
+    setReadMatchNotificationIds(readIds)
+    try {
+      localStorage.setItem(MATCH_NOTIFICATION_READ_KEY, JSON.stringify(readIds))
+    } catch {
+      return
+    }
   }
 
   const toggleSetting = (settingId) => {
     setSettings((current) => current.map((setting) => (
       setting.id === settingId ? { ...setting, enabled: !setting.enabled } : setting
     )))
+  }
+
+  const showNewHelpRequest = () => {
+    setEditingRequestId(null)
+    setRequestNotice('')
+    setActivePage('hulpvraag-nieuw')
+  }
+
+  const showEditHelpRequest = (requestId) => {
+    setEditingRequestId(requestId)
+    setRequestNotice('')
+    setActivePage('hulpvraag-bewerken')
+  }
+
+  const closeHelpRequestForm = () => {
+    setEditingRequestId(null)
+    setActivePage('mijn-hulpvragen')
+  }
+
+  const finishHelpRequestForm = (notice) => {
+    setEditingRequestId(null)
+    setRequestNotice(notice)
+    setActivePage('mijn-hulpvragen')
   }
 
   const renderSchedule = (compact = false) => (
@@ -107,8 +225,46 @@ function Portal() {
     </div>
   )
 
+  const renderMatchSchedule = (items = approvedMatches) => {
+    if (items.length === 0) return null
+
+    return (
+      <section className="portal-card portal-full-card portal-match-schedule">
+        <div className="portal-card__heading">
+          <div>
+            <p className="portal-card__eyebrow">GOEDGEKEURDE MATCHES</p>
+            <h2>PeerCoach-momenten</h2>
+          </div>
+          <span className="portal-date-chip">{items.length} gepland</span>
+        </div>
+        <div className="portal-schedule">
+          {items.map((match) => {
+            const counterpart = user.email === match.peercoachIdentity
+              ? match.requestOwnerEmail
+              : match.peercoachIdentity
+
+            return (
+              <article className="portal-schedule__item" key={match.id}>
+                <time className="portal-schedule__time">
+                  {match.scheduledTime}
+                  <span>{getEndTime(match.scheduledTime)}</span>
+                </time>
+                <span className="portal-schedule__marker portal-schedule__marker--purple" aria-hidden="true" />
+                <div className="portal-schedule__details">
+                  <h3>{match.requestTitle}</h3>
+                  <p>{formatMatchDate(match.scheduledDate)} · met {counterpart || 'de andere student'}</p>
+                </div>
+                <span className="portal-schedule__arrow" aria-hidden="true">✓</span>
+              </article>
+            )
+          })}
+        </div>
+      </section>
+    )
+  }
+
   const renderNotifications = (compact = false) => {
-    const visibleNotifications = compact ? notifications.slice(0, 2) : notifications
+    const visibleNotifications = compact ? allNotifications.slice(0, 2) : allNotifications
 
     return (
       <div className="portal-notifications">
@@ -181,6 +337,8 @@ function Portal() {
         </section>
       </div>
 
+      {renderMatchSchedule(approvedMatches.slice(0, 2))}
+
       <section className="portal-tip">
         <span className="portal-tip__icon" aria-hidden="true">✳</span>
         <div><strong>Samen kom je verder</strong><p>{isStudent ? 'Een vraag over de les? Vraag een klasgenoot om samen te oefenen op het leerplein.' : 'Begeleid je klas, geef feedback en houd de voortgang van projecten scherp.'}</p></div>
@@ -207,6 +365,7 @@ function Portal() {
       <section className="portal-week-card">
         <span aria-hidden="true">✦</span><div><strong>Goed voorbereid op pad</strong><p>Controleer voor vertrek altijd de officiële schoolomgeving op roosterwijzigingen.</p></div>
       </section>
+      {renderMatchSchedule()}
     </>
   )
 
@@ -279,7 +438,33 @@ function Portal() {
     meldingen: renderNotificationsPage,
     instellingen: renderSettingsPage,
     account: renderAccountPage,
+    'mijn-hulpvragen': () => (
+      <HelpRequestOverview
+        onCreate={showNewHelpRequest}
+        onEdit={showEditHelpRequest}
+        successNotice={requestNotice}
+      />
+    ),
+    'docent-matches': () => <TeacherMatches />,
+    'hulpvraag-nieuw': () => (
+      <HelpRequestNew
+        onCancel={closeHelpRequestForm}
+        onSaved={() => finishHelpRequestForm('geplaatst')}
+      />
+    ),
+    'hulpvraag-bewerken': () => (
+      <HelpRequestEdit
+        id={editingRequestId}
+        onCancel={closeHelpRequestForm}
+        onSaved={() => finishHelpRequestForm('bijgewerkt')}
+      />
+    ),
   }[activePage]()
+  const activePageLabel = portalNavigation.find((item) => item.id === activePage)?.label
+    ?? ({
+      'hulpvraag-nieuw': 'Nieuwe hulpvraag',
+      'hulpvraag-bewerken': 'Hulpvraag bewerken',
+    }[activePage] || '')
 
   return (
     <div className="portal-shell">
@@ -289,21 +474,20 @@ function Portal() {
         </a>
         <p className="portal-nav-label">MENU</p>
         <nav className="portal-nav" aria-label="Portaal navigatie">
-          {navigation.map((item) => (
+          {portalNavigation.map((item) => (
             <button className={`portal-nav__item${activePage === item.id ? ' portal-nav__item--active' : ''}`} type="button" key={item.id} onClick={() => setActivePage(item.id)}>
               <span className="portal-nav__icon" aria-hidden="true">{item.icon}</span><span>{item.label}</span>
               {item.id === 'meldingen' && unreadCount > 0 && <span className="portal-nav__count">{unreadCount}</span>}
             </button>
           ))}
-          <a className="portal-nav__item" href="/mijn-hulpvragen">
-            <span className="portal-nav__icon" aria-hidden="true">✎</span><span>Mijn hulpvragen</span>
-          </a>
-          <a className="portal-nav__item" href="/hulpvraag/nieuw">
-            <span className="portal-nav__icon" aria-hidden="true">＋</span><span>Hulpvraag plaatsen</span>
-          </a>
           <a className="portal-nav__item" href="/hulpvragen">
             <span className="portal-nav__icon" aria-hidden="true">↗</span><span>Open hulpvragen</span>
           </a>
+          {!isStudent && (
+            <a className="portal-nav__item" href="/docent/begeleidingen">
+              <span className="portal-nav__icon" aria-hidden="true">✓</span><span>PeerCoach-begeleiding</span>
+            </a>
+          )}
         </nav>
         <div className="portal-sidebar__bottom">
           <div className="portal-help-card"><span aria-hidden="true">✦</span><strong>Kom je ergens niet uit?</strong><p>Vraag hulp aan je docent of mentor.</p></div>
@@ -314,7 +498,7 @@ function Portal() {
 
       <main className="portal-main">
         <header className="portal-topbar">
-          <div className="portal-breadcrumb"><span>PeerCoach</span><span aria-hidden="true">/</span><strong>{navigation.find((item) => item.id === activePage)?.label}</strong></div>
+          <div className="portal-breadcrumb"><span>PeerCoach</span><span aria-hidden="true">/</span><strong>{activePageLabel}</strong></div>
           <div className="portal-topbar__user">
             <button className="portal-topbar__notification" type="button" aria-label={`${unreadCount} ongelezen notificaties`} onClick={() => setActivePage('meldingen')}>
               ♧{unreadCount > 0 && <span />}

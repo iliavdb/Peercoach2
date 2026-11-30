@@ -6,11 +6,9 @@ import Home from './pages/Home.jsx'
 import Login from './pages/Login.jsx'
 import Portal from './pages/Portal.jsx'
 import HelpRequests from './pages/HelpRequests.jsx'
+import GuidanceOverview from './pages/GuidanceOverview.jsx'
 import './App.css'
 import Register from './pages/Register.jsx'
-import HelpRequestNew from './pages/HelpRequestNew.jsx'
-import HelpRequestOverview from './pages/HelpRequestOverview.jsx'
-import HelpRequestEdit from './pages/HelpRequestEdit.jsx'
 import './pages/RequestPages.css'
 
 function App() {
@@ -21,39 +19,32 @@ function App() {
     return <HelpRequests />
   }
 
+  if (path === '/mijn-begeleidingen') {
+    return <GuidanceOverview />
+  }
+
+  if (path === '/docent/begeleidingen') {
+    return <GuidanceOverview teacherView />
+  }
+
+  if (path === '/docent/matches') {
+    return <Portal initialPage="docent-matches" />
+  }
+
   if (path === '/mijn-hulpvragen') {
-    return (
-      <div className="app-shell">
-        <Navbar />
-        <div className="page-content">
-          <HelpRequestOverview />
-        </div>
-        <Footer />
-      </div>
-    )
+    return <Portal initialPage="mijn-hulpvragen" />
   }
 
   if (path === '/hulpvraag/nieuw') {
-    return (
-      <div className="app-shell">
-        <Navbar />
-        <div className="page-content">
-          <HelpRequestNew />
-        </div>
-        <Footer />
-      </div>
-    )
+    return <Portal initialPage="hulpvraag-nieuw" />
   }
 
   if (editMatch) {
     return (
-      <div className="app-shell">
-        <Navbar />
-        <div className="page-content">
-          <HelpRequestEdit id={editMatch[1]} />
-        </div>
-        <Footer />
-      </div>
+      <Portal
+        initialPage="hulpvraag-bewerken"
+        initialRequestId={decodeURIComponent(editMatch[1])}
+      />
     )
   }
 

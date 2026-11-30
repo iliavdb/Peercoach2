@@ -3,6 +3,7 @@
   box-sizing: border-box;
   margin: 0 auto;
   padding: 48px clamp(20px, 4vw, 44px);
+  background: #fff;
   color: #17283b;
   text-align: left;
 }

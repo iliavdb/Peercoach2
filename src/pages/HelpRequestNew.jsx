@@ -1,10 +1,10 @@
 import HelpRequestForm from '../components/HelpRequestForm.jsx'
 import { saveHelpRequest } from '../utils/helpRequestStorage.js'
 
-export default function HelpRequestNew() {
+export default function HelpRequestNew({ onSaved, onCancel }) {
   function saveRequest(request) {
     if (!saveHelpRequest(request)) return false
-    window.location.assign('/mijn-hulpvragen?melding=geplaatst')
+    onSaved?.()
     return true
   }
 
@@ -16,7 +16,11 @@ export default function HelpRequestNew() {
         <p>Vertel waar je vastloopt. Een duidelijke vraag helpt een peercoach om met je mee te denken.</p>
       </div>
       <div className="request-panel">
-        <HelpRequestForm buttonText="Vraag plaatsen" onSave={saveRequest} />
+        <HelpRequestForm
+          buttonText="Vraag plaatsen"
+          onSave={saveRequest}
+          onCancel={onCancel}
+        />
       </div>
     </section>
   )
