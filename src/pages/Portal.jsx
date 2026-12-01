@@ -5,6 +5,11 @@ import HelpRequestNew from './HelpRequestNew.jsx'
 import HelpRequestEdit from './HelpRequestEdit.jsx'
 import TeacherMatches from './TeacherMatches.jsx'
 import { loadApprovedMatchesForUser } from '../utils/coachingReportStorage.js'
+import StudentReviewSection from '../components/StudentReviewSection.jsx'
+import {
+  loadPendingStudentReviews,
+  STUDENT_REVIEWS_STORAGE_KEY,
+} from '../utils/studentReviewStorage.js'
 import './Portal.css'
 
 const MATCH_NOTIFICATION_READ_KEY = 'peercoach_match_notificaties_gelezen'
@@ -93,9 +98,13 @@ function Portal({ initialPage = 'overzicht', initialRequestId = null }) {
   const [approvedMatches, setApprovedMatches] = useState(
     () => loadApprovedMatchesForUser(user?.email),
   )
+  const [pendingReviews, setPendingReviews] = useState(
+    () => user?.role === 'student' ? loadPendingStudentReviews(user.email) : [],
+  )
   const [readMatchNotificationIds, setReadMatchNotificationIds] = useState(
     loadReadMatchNotificationIds,
   )
+  const [reviewNotice, setReviewNotice] = useState('')
 
   useEffect(() => {
     if (!user || (activePage === 'docent-matches' && user.role !== 'docent')) {
@@ -108,9 +117,13 @@ function Portal({ initialPage = 'overzicht', initialRequestId = null }) {
       if (
         !event.key ||
         event.key === 'peercoach_actieve_begeleidingen' ||
-        event.key === 'peercoach_hulpvragen'
+        event.key === 'peercoach_hulpvragen' ||
+        event.key === STUDENT_REVIEWS_STORAGE_KEY
       ) {
         setApprovedMatches(loadApprovedMatchesForUser(user?.email))
+        setPendingReviews(
+          user?.role === 'student' ? loadPendingStudentReviews(user.email) : [],
+        )
       }
 
       if (!event.key || event.key === MATCH_NOTIFICATION_READ_KEY) {
@@ -119,7 +132,16 @@ function Portal({ initialPage = 'overzicht', initialRequestId = null }) {
     }
 
     window.addEventListener('storage', refreshMatchData)
-    return () => window.removeEventListener('storage', refreshMatchData)
+    const refreshTimer = window.setInterval(() => {
+      setPendingReviews(
+        user?.role === 'student' ? loadPendingStudentReviews(user.email) : [],
+      )
+    }, 30 * 1000)
+
+    return () => {
+      window.removeEventListener('storage', refreshMatchData)
+      window.clearInterval(refreshTimer)
+    }
   }, [user])
 
   if (!user) return null
@@ -154,7 +176,26 @@ function Portal({ initialPage = 'overzicht', initialRequestId = null }) {
       icon: '✓',
     }
   })
-  const allNotifications = [...matchNotifications, ...notifications]
+  const reviewNotifications = pendingReviews.map((match) => {
+    const readId = `${user.email}:review:${match.id}`
+
+    return {
+      id: `review-${match.id}`,
+      matchReadId: readId,
+      reviewMatchId: match.id,
+      title: 'Tijd om je peercoach te beoordelen',
+      text: `Je kunt nu je ervaring met "${match.requestTitle}" beoordelen. Alleen docenten kunnen je beoordeling zien.`,
+      time: new Intl.DateTimeFormat('nl-NL', {
+        day: 'numeric',
+        month: 'long',
+        hour: '2-digit',
+        minute: '2-digit',
+      }).format(match.reviewDueAt),
+      unread: !readMatchNotificationIds.includes(readId),
+      icon: '★',
+    }
+  })
+  const allNotifications = [...reviewNotifications, ...matchNotifications, ...notifications]
   const unreadCount = allNotifications.filter((notification) => notification.unread).length
 
   const logout = () => {
@@ -170,6 +211,7 @@ function Portal({ initialPage = 'overzicht', initialRequestId = null }) {
       ...new Set([
         ...readMatchNotificationIds,
         ...matchNotifications.map((notification) => notification.matchReadId),
+        ...reviewNotifications.map((notification) => notification.matchReadId),
       ]),
     ]
     setReadMatchNotificationIds(readIds)
@@ -278,6 +320,15 @@ function Portal({ initialPage = 'overzicht', initialRequestId = null }) {
               </div>
               <p>{notification.text}</p>
               <time>{notification.time}</time>
+              {notification.reviewMatchId && (
+                <button
+                  className="portal-notification__action"
+                  type="button"
+                  onClick={() => setActivePage('meldingen')}
+                >
+                  Beoordeling invullen
+                </button>
+              )}
             </div>
           </article>
         ))}
@@ -379,6 +430,16 @@ function Portal({ initialPage = 'overzicht', initialRequestId = null }) {
         <div className="portal-card__heading"><div><p className="portal-card__eyebrow">INBOX</p><h2>Jouw meldingen <span className="portal-count">{unreadCount} nieuw</span></h2></div></div>
         {renderNotifications()}
       </section>
+      {reviewNotice && <p className="portal-review-notice" role="status">{reviewNotice}</p>}
+      {isStudent && (
+        <StudentReviewSection
+          matches={pendingReviews}
+          onSubmitted={() => {
+            setPendingReviews(loadPendingStudentReviews(user.email))
+            setReviewNotice('Bedankt! Je beoordeling is naar de docent gestuurd.')
+          }}
+        />
+      )}
     </>
   )
 

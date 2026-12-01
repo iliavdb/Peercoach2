@@ -45,3 +45,12 @@ Daarna blijft het traject met alle verslagen beschikbaar via
 voortgang en afgeronde eindverslagen bekijken. De status van een studentvraag
 wordt bijgewerkt naar 'In behandeling' en na afronding naar 'Afgerond'.
 Gegevens blijven in deze demo in dezelfde browser opgeslagen.
+Na het ingeplande begeleidingsmoment krijgt de student die de hulpvraag plaatste
+30 minuten later een notificatie in het portaal. Die student kan de peercoach
+een beoordeling van 1 tot en met 5 sterren met een toelichting sturen. De
+beoordeling wordt alleen in het docentgedeelte `Matchverzoeken` getoond en is
+niet zichtbaar voor de beoordeelde student. Notificaties verschijnen wanneer
+het portaal open is of de volgende keer dat het wordt geopend. Omdat de demo
+alle gegevens lokaal in de browser bewaart, worden meldingen en beoordelingen
+niet tussen verschillende apparaten of browsers gesynchroniseerd en biedt dit
+geen server-side privacybeveiliging.

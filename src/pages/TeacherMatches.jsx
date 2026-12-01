@@ -4,6 +4,10 @@ import {
   loadPendingHelpMatches,
 } from '../utils/coachingReportStorage.js'
 import { isTeacherAccount } from '../utils/helpRequestStorage.js'
+import {
+  loadTeacherStudentReviews,
+  STUDENT_REVIEWS_STORAGE_KEY,
+} from '../utils/studentReviewStorage.js'
 import './TeacherMatches.css'
 
 function getTodayDate() {
@@ -17,6 +21,7 @@ function getTodayDate() {
 
 function TeacherMatches() {
   const [matches, setMatches] = useState(loadPendingHelpMatches)
+  const [reviews, setReviews] = useState(loadTeacherStudentReviews)
   const [scheduleValues, setScheduleValues] = useState({})
   const [errors, setErrors] = useState({})
   const [notice, setNotice] = useState('')
@@ -32,9 +37,11 @@ function TeacherMatches() {
       if (
         !event.key ||
         event.key === 'peercoach_actieve_begeleidingen' ||
-        event.key === 'peercoach_hulpvragen'
+        event.key === 'peercoach_hulpvragen' ||
+        event.key === STUDENT_REVIEWS_STORAGE_KEY
       ) {
         setMatches(loadPendingHelpMatches())
+        setReviews(loadTeacherStudentReviews())
       }
     }
 
@@ -170,6 +177,52 @@ function TeacherMatches() {
           })}
         </div>
       )}
+
+      <section className="teacher-matches__reviews" aria-labelledby="teacher-reviews-title">
+        <div className="teacher-matches__section-heading">
+          <h2 id="teacher-reviews-title">Ontvangen beoordelingen</h2>
+          <span>{reviews.length}</span>
+        </div>
+        {reviews.length === 0 ? (
+          <p className="teacher-matches__reviews-empty">
+            Ingestuurde beoordelingen van studenten verschijnen hier. Alleen docenten kunnen deze lezen.
+          </p>
+        ) : (
+          <div className="teacher-matches__list">
+            {reviews.map((review) => (
+              <article className="teacher-review-card" key={review.id}>
+                <div className="teacher-review-card__heading">
+                  <div>
+                    <p>{review.match.requestSubject || 'PeerCoach-begeleiding'}</p>
+                    <h3>{review.match.requestTitle}</h3>
+                  </div>
+                  <span className="teacher-review-card__rating" aria-label={`${review.rating} van de 5 sterren`}>
+                    {'★'.repeat(review.rating)}{'☆'.repeat(5 - review.rating)}
+                    <small>{review.rating}/5</small>
+                  </span>
+                </div>
+                <dl className="teacher-match-card__students">
+                  <div>
+                    <dt>Student met hulpvraag</dt>
+                    <dd>{review.reviewerEmail}</dd>
+                  </div>
+                  <div>
+                    <dt>Beoordeelde peercoach</dt>
+                    <dd>{review.match.peercoachIdentity}</dd>
+                  </div>
+                </dl>
+                <p className="teacher-review-card__comments">{review.comments}</p>
+                <time className="teacher-review-card__date" dateTime={review.submittedAt}>
+                  Ingestuurd op {new Intl.DateTimeFormat('nl-NL', {
+                    dateStyle: 'long',
+                    timeStyle: 'short',
+                  }).format(new Date(review.submittedAt))}
+                </time>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
     </section>
   )
 }

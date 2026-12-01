@@ -254,8 +254,90 @@
   line-height: 1.5;
 }
 
+.teacher-matches__reviews {
+  margin-top: 30px;
+}
+
+.teacher-matches__reviews-empty {
+  padding: 18px;
+  border: 1px dashed #dfe5e9;
+  border-radius: 10px;
+  color: #84919d;
+  background: #fff;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.teacher-review-card {
+  padding: 19px;
+  border: 1px solid #e4e9ec;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 6px 18px rgba(27, 47, 66, 0.04);
+}
+
+.teacher-review-card__heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.teacher-review-card__heading > div {
+  min-width: 0;
+}
+
+.teacher-review-card__heading p {
+  margin: 0 0 4px;
+  color: #8794a0;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+}
+
+.teacher-review-card__heading h3 {
+  margin: 0;
+  color: #263d52;
+  font-size: 15px;
+}
+
+.teacher-review-card__rating {
+  flex: 0 0 auto;
+  color: #efa534;
+  font-size: 18px;
+  letter-spacing: 1px;
+  white-space: nowrap;
+}
+
+.teacher-review-card__rating small {
+  margin-left: 7px;
+  color: #526579;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0;
+}
+
+.teacher-review-card__comments {
+  margin: 15px 0 8px;
+  color: #526579;
+  font-size: 12px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.teacher-review-card__date {
+  color: #84919d;
+  font-size: 9px;
+}
+
 @media (max-width: 600px) {
   .teacher-match-card__heading {
+    flex-direction: column;
+  }
+
+  .teacher-review-card__heading {
     flex-direction: column;
   }
 

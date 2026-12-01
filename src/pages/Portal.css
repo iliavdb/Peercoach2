@@ -671,6 +671,35 @@
   font-size: 8px;
 }
 
+.portal-notification__action {
+  margin-top: 5px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #d95128;
+  cursor: pointer;
+  font: inherit;
+  font-size: 9px;
+  font-weight: 800;
+}
+
+.portal-notification__action:focus-visible {
+  border-radius: 2px;
+  outline: 2px solid #d95128;
+  outline-offset: 3px;
+}
+
+.portal-review-notice {
+  margin: 18px 0 0;
+  padding: 12px 14px;
+  border: 1px solid #d5e9dd;
+  border-radius: 9px;
+  background: #f0f8f3;
+  color: #317052;
+  font-size: 12px;
+  font-weight: 700;
+}
+
 .portal-notification__dot {
   width: 7px;
   height: 7px;
