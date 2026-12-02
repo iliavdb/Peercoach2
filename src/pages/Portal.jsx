@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import logo from '../assets/logo.png'
 import UserManagement from '../components/UserManagement.jsx'
+import MatchRequestOverview from './MatchRequestOverview.jsx'
 import { can, permissions } from '../data/accessControl.js'
 import { demoAccounts, roleExamples } from '../data/demoUsers.js'
 import {
@@ -18,6 +19,7 @@ const navigation = [
   { id: 'hulpvragen', label: 'Hulpvragen', icon: '✎', studentOnly: true },
   { id: 'rooster', label: 'Mijn rooster', icon: '▦' },
   { id: 'meldingen', label: 'Notificaties', icon: '♧' },
+  { id: 'matchverzoeken', label: 'Matchverzoeken', icon: '⚑', roles: ['beheerder', 'coordinator'] },
   { id: 'gebruikers', label: 'Gebruikers', icon: '♙', roles: ['beheerder', 'coordinator'] },
   { id: 'instellingen', label: 'Instellingen', icon: '⚙' },
   { id: 'account', label: 'Mijn account', icon: '◉' },
@@ -56,7 +58,10 @@ function getStoredUser() {
 
 function Portal() {
   const [user] = useState(getStoredUser)
-  const [activePage, setActivePage] = useState('overzicht')
+  const [activePage, setActivePage] = useState(() => {
+    if (window.location.pathname === '/matchverzoeken') return 'matchverzoeken'
+    return new URLSearchParams(window.location.search).get('page') || 'overzicht'
+  })
   const [notifications, setNotifications] = useState(() => user ? roleExamples[user.role].notifications : [])
   const [settings, setSettings] = useState(() => user ? roleExamples[user.role].settings : [])
   const [roleActions, setRoleActions] = useState(() => user ? roleExamples[user.role].actions.items : [])
@@ -85,6 +90,7 @@ function Portal() {
   const roleLabel = roleData.label
   const canManageUsers = can(user.role, permissions.manageUsers)
   const visibleNavigation = navigation.filter((item) => (!item.studentOnly || isStudent) && (!item.roles || item.roles.includes(user.role)))
+  const currentPage = visibleNavigation.some((item) => item.id === activePage) ? activePage : 'overzicht'
   const unreadCount = notifications.filter((notification) => notification.unread).length
   const openRoleActionCount = roleActions.filter((action) => !action.completed).length
   const today = new Intl.DateTimeFormat('nl-NL', {
@@ -544,16 +550,18 @@ function Portal() {
   )
 
   const renderUsersPage = () => <UserManagement currentUser={user} />
+  const renderMatchRequestsPage = () => <MatchRequestOverview embedded />
 
   const pageContent = {
     overzicht: renderOverview,
     hulpvragen: isStudent ? renderHelpRequestsPage : renderOverview,
     rooster: renderSchedulePage,
     meldingen: renderNotificationsPage,
+    matchverzoeken: canManageUsers ? renderMatchRequestsPage : renderOverview,
     gebruikers: canManageUsers ? renderUsersPage : renderOverview,
     instellingen: renderSettingsPage,
     account: renderAccountPage,
-  }[activePage]()
+  }[currentPage]()
 
   return (
     <div className="portal-shell">
@@ -564,7 +572,7 @@ function Portal() {
         <p className="portal-nav-label">MENU</p>
         <nav className="portal-nav" aria-label="Portaal navigatie" style={{ '--portal-nav-count': visibleNavigation.length }}>
           {visibleNavigation.map((item) => (
-            <button className={`portal-nav__item${activePage === item.id ? ' portal-nav__item--active' : ''}`} type="button" key={item.id} onClick={() => setActivePage(item.id)}>
+            <button className={`portal-nav__item${currentPage === item.id ? ' portal-nav__item--active' : ''}`} type="button" key={item.id} onClick={() => setActivePage(item.id)}>
               <span className="portal-nav__icon" aria-hidden="true">{item.icon}</span><span>{item.label}</span>
               {item.id === 'meldingen' && unreadCount > 0 && <span className="portal-nav__count">{unreadCount}</span>}
               {item.id === 'hulpvragen' && helpRequests.length > 0 && <span className="portal-nav__count">{helpRequests.length}</span>}
@@ -579,11 +587,6 @@ function Portal() {
           <a className="portal-nav__item" href="/hulpvragen">
             <span className="portal-nav__icon" aria-hidden="true">↗</span><span>Open hulpvragen</span>
           </a>
-          {canManageUsers && (
-            <a className="portal-nav__item" href="/matchverzoeken">
-              <span className="portal-nav__icon" aria-hidden="true">⚑</span><span>Matchverzoeken</span>
-            </a>
-          )}
         </nav>
         <div className="portal-sidebar__bottom">
           {isStudent ? (
@@ -601,7 +604,7 @@ function Portal() {
 
       <main className="portal-main">
         <header className="portal-topbar">
-          <div className="portal-breadcrumb"><span>PeerCoach</span><span aria-hidden="true">/</span><strong>{visibleNavigation.find((item) => item.id === activePage)?.label}</strong></div>
+          <div className="portal-breadcrumb"><span>PeerCoach</span><span aria-hidden="true">/</span><strong>{visibleNavigation.find((item) => item.id === currentPage)?.label}</strong></div>
           <div className="portal-topbar__user">
             <button className="portal-topbar__notification" type="button" aria-label={`${unreadCount} ongelezen notificaties`} onClick={() => setActivePage('meldingen')}>
               ♧{unreadCount > 0 && <span />}

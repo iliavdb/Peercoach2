@@ -11,7 +11,6 @@ import Register from './pages/Register.jsx'
 import HelpRequestNew from './pages/HelpRequestNew.jsx'
 import HelpRequestOverview from './pages/HelpRequestOverview.jsx'
 import HelpRequestEdit from './pages/HelpRequestEdit.jsx'
-import MatchRequestOverview from './pages/MatchRequestOverview.jsx'
 import './pages/RequestPages.css'
 
 function App() {
@@ -58,23 +57,11 @@ function App() {
     )
   }
 
-  if (path === '/matchverzoeken') {
-    return (
-      <div className="app-shell">
-        <Navbar />
-        <div className="page-content">
-          <MatchRequestOverview />
-        </div>
-        <Footer />
-      </div>
-    )
-  }
-
   if (path === '/register') {
     return <Register />
   }
 
-  if (path === '/portaal') {
+  if (path === '/portaal' || path === '/matchverzoeken') {
     return <Portal />
   }
 

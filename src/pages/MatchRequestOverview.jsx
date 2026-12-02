@@ -51,7 +51,7 @@ function statusOf(matchRequest) {
   return matchRequest.status ?? 'pending'
 }
 
-export default function MatchRequestOverview() {
+export default function MatchRequestOverview({ embedded = false }) {
   const [matchRequests, setMatchRequests] = useState(loadMatchRequests)
   const [helpRequests, setHelpRequests] = useState(loadHelpRequests)
   const [filter, setFilter] = useState('all')
@@ -105,7 +105,7 @@ export default function MatchRequestOverview() {
   }
 
   return (
-    <section className="match-page" aria-labelledby="match-title">
+    <section className={`match-page${embedded ? ' match-page--embedded' : ''}`} aria-labelledby="match-title">
       <header className="match-page__heading">
         <div>
           <p className="match-eyebrow">COÖRDINATIE</p>
@@ -117,7 +117,9 @@ export default function MatchRequestOverview() {
             gedeeld.
           </p>
         </div>
-        <a className="match-button match-button--secondary" href="/portaal">← Terug naar portaal</a>
+        {!embedded && (
+          <a className="match-button match-button--secondary" href="/portaal">← Terug naar portaal</a>
+        )}
       </header>
 
       {error && <p className="match-alert" role="alert">{error}</p>}
