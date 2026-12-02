@@ -7,6 +7,12 @@
   text-align: left;
 }
 
+.match-page--embedded {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+}
+
 .match-page__heading {
   display: flex;
   align-items: flex-end;
