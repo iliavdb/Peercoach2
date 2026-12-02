@@ -1,5 +1,13 @@
 export const demoPassword = 'peercoach'
 
+export const roleLabels = {
+  student: 'Student',
+  peercoach: 'Peercoach',
+  docent: 'Docent',
+  coordinator: 'Coördinerend docent',
+  beheerder: 'Beheerder',
+}
+
 export const demoAccounts = [
   {
     email: 'noor.bakker@student.zadkine.nl',
@@ -21,6 +29,28 @@ export const demoAccounts = [
       { label: 'Vakgebied', value: 'Elektrotechniek' },
       { label: 'Mentorklas', value: 'E2A · 18 studenten' },
       { label: 'Werkzaam als', value: 'Docent en mentor' },
+    ],
+  },
+  {
+    email: 'coordinatie@tcrmbo.nl',
+    name: 'Youssef Demir',
+    role: 'coordinator',
+    details: [
+      { label: 'Personeelsnummer', value: 'TCR-09157' },
+      { label: 'Vakgebied', value: 'Coördinatie en begeleiding' },
+      { label: 'Peercoachpool', value: '12 actieve peercoaches' },
+      { label: 'Werkzaam als', value: 'Coördinerend docent' },
+    ],
+  },
+  {
+    email: 'beheer@tcrmbo.nl',
+    name: 'Sanne de Vries',
+    role: 'beheerder',
+    details: [
+      { label: 'Personeelsnummer', value: 'TCR-07248' },
+      { label: 'Afdeling', value: 'Studentadministratie' },
+      { label: 'Toegang', value: 'Gebruikersbeheer' },
+      { label: 'Werkzaam als', value: 'Beheerder' },
     ],
   },
 ]
@@ -106,5 +136,88 @@ export const roleExamples = {
         },
       ],
     },
+  },
+}
+
+roleExamples.peercoach = {
+  ...roleExamples.student,
+  label: roleLabels.peercoach,
+  highlight: {
+    title: 'Jouw peercoachrol',
+    text: 'Je ondersteunt medestudenten bij oefenen en houdt je eigen afspraken en voortgang bij.',
+  },
+  actions: {
+    eyebrow: 'PEERCOACH',
+    title: 'Jouw begeleiding',
+    description: 'Bekijk welke studenten vandaag begeleiding nodig hebben en werk je afspraken bij.',
+    items: [
+      {
+        id: 'peercoach-support',
+        title: 'Oefenmoment voorbereiden',
+        detail: 'Noor Bakker · vandaag 14:45 · Leerplein',
+        actionLabel: 'Markeer als voorbereid',
+        completedLabel: 'Voorbereid',
+      },
+    ],
+  },
+}
+
+roleExamples.coordinator = {
+  ...roleExamples.docent,
+  label: roleLabels.coordinator,
+  highlight: {
+    title: 'Coördinatie peercoachpool',
+    text: 'Je beheert 12 actieve peercoaches. Houd rollen, koppelingen en toegang tot het portaal samen actueel.',
+  },
+  actions: {
+    eyebrow: 'PEERCOACHPOOL',
+    title: 'Pool en toegang',
+    description: 'Controleer de bezetting en houd gebruikersrechten up-to-date.',
+    items: [
+      {
+        id: 'peercoach-review',
+        title: 'Peercoachpool controleren',
+        detail: '3 nieuwe aanmeldingen wachten op beoordeling',
+        actionLabel: 'Markeer als gecontroleerd',
+        completedLabel: 'Gecontroleerd',
+      },
+      {
+        id: 'access-review',
+        title: 'Toegang beheren',
+        detail: 'Controleer de rollen van coördinatoren en beheerders',
+        actionLabel: 'Markeer als gecontroleerd',
+        completedLabel: 'Gecontroleerd',
+      },
+    ],
+  },
+}
+
+roleExamples.beheerder = {
+  ...roleExamples.coordinator,
+  label: roleLabels.beheerder,
+  highlight: {
+    title: 'Gebruikersbeheer',
+    text: 'Je kunt alle accounts aanmaken, bewerken, verwijderen en van de juiste rol voorzien.',
+  },
+  actions: {
+    eyebrow: 'SYSTEEMBEHEER',
+    title: 'Toegang en rollen',
+    description: 'Houd accounts en rechten actueel zodat alleen bevoegden toegang hebben.',
+    items: [
+      {
+        id: 'account-review',
+        title: 'Accounts controleren',
+        detail: 'Controleer nieuwe accounts en openstaande rolwijzigingen',
+        actionLabel: 'Markeer als gecontroleerd',
+        completedLabel: 'Gecontroleerd',
+      },
+      {
+        id: 'role-review',
+        title: 'Rollen toewijzen',
+        detail: 'Beheer de rollen van beheerders en coördinatoren',
+        actionLabel: 'Markeer als gecontroleerd',
+        completedLabel: 'Gecontroleerd',
+      },
+    ],
   },
 }

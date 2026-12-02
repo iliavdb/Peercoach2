@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import './Login.css'
 import logo from '../assets/logo.png'
-import { demoAccounts, demoPassword } from '../data/demoUsers.js'
+import { demoAccounts, demoPassword, roleLabels } from '../data/demoUsers.js'
+import { loadManagedUsers } from '../data/userManagement.js'
 
 const isStudentEmail = (value) => /^[^\s@]+@student\.zadkine\.nl$/i.test(value)
 const isTeacherEmail = (value) => /^[^\s@]+@tcrmbo\.nl$/i.test(value)
@@ -11,12 +12,20 @@ const Login = () => {
   const [password, setPassword] = useState('')
   const [rememberMe, setRememberMe] = useState(localStorage.getItem('rememberMe') === 'true')
   const [error, setError] = useState('')
+  const [managedUsers] = useState(loadManagedUsers)
+  const exampleAccounts = demoAccounts
+    .map((account) => {
+      const managedAccount = managedUsers.find((user) => user.email.toLowerCase() === account.email)
+      return managedAccount ? { ...account, name: managedAccount.name, role: managedAccount.role } : null
+    })
+    .filter(Boolean)
 
   useEffect(() => {
     const savedEmail = localStorage.getItem('email') || ''
     const shouldRemember = localStorage.getItem('rememberMe') === 'true'
+    const hasAccess = loadManagedUsers().some((user) => user.email.toLowerCase() === savedEmail.toLowerCase())
 
-    if (shouldRemember && savedEmail && (isStudentEmail(savedEmail) || isTeacherEmail(savedEmail))) {
+    if (shouldRemember && savedEmail && hasAccess) {
       window.location.assign('/portaal')
     }
   }, [])
@@ -38,9 +47,15 @@ const Login = () => {
       return
     }
 
+    const managedAccount = managedUsers.find((user) => user.email.toLowerCase() === normalizedEmail)
+    if (!managedAccount) {
+      setError('Dit account heeft geen toegang. Vraag de beheerder om een account aan te maken.')
+      return
+    }
+
     const isDemoAccount = demoAccounts.some((account) => account.email === normalizedEmail)
     if (isDemoAccount && password !== demoPassword) {
-      setError('Voor beide voorbeeldaccounts is het wachtwoord: peercoach.')
+      setError('Voor alle voorbeeldaccounts is het wachtwoord: peercoach.')
       return
     }
 
@@ -106,7 +121,7 @@ const Login = () => {
         <button type="submit">Inloggen <span aria-hidden="true">→</span></button>
         <div className="login-form__examples">
           <p>Bekijk een voorbeeldrol</p>
-          {demoAccounts.map((account) => (
+          {exampleAccounts.map((account) => (
             <button
               className="login-form__example"
               type="button"
@@ -117,12 +132,12 @@ const Login = () => {
                 setError('')
               }}
             >
-              <span><strong>{account.name}</strong><small>{account.role === 'student' ? 'Student' : 'Docent'} · {account.email}</small></span>
+              <span><strong>{account.name}</strong><small>{roleLabels[account.role] || account.role} · {account.email}</small></span>
               <span aria-hidden="true">→</span>
             </button>
           ))}
           <p className="login-form__demo">
-            Voor beide voorbeeldaccounts is het wachtwoord: <strong>peercoach</strong>.
+            Voor alle voorbeeldaccounts is het wachtwoord: <strong>peercoach</strong>.
           </p>
         </div>
       </form>
