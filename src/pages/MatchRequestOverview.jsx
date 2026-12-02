@@ -252,6 +252,12 @@ export default function MatchRequestOverview({ embedded = false }) {
                   </p>
                 )}
 
+                {status === 'rejected' && (
+                  <p className="match-muted">
+                    {matchRequest.rejectionReason || 'Er is geen match ontstaan. De leerlinggegevens blijven verborgen.'}
+                  </p>
+                )}
+
                 {status === 'pending' && (
                   <div className="match-card__actions">
                     <label className="match-time">

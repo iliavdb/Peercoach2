@@ -11,6 +11,7 @@ import Register from './pages/Register.jsx'
 import HelpRequestNew from './pages/HelpRequestNew.jsx'
 import HelpRequestOverview from './pages/HelpRequestOverview.jsx'
 import HelpRequestEdit from './pages/HelpRequestEdit.jsx'
+import MyMatches from './pages/MyMatches.jsx'
 import './pages/RequestPages.css'
 
 function App() {
@@ -27,6 +28,18 @@ function App() {
         <Navbar />
         <div className="page-content">
           <HelpRequestOverview />
+        </div>
+        <Footer />
+      </div>
+    )
+  }
+
+  if (path === '/mijn-matches') {
+    return (
+      <div className="app-shell">
+        <Navbar />
+        <div className="page-content">
+          <MyMatches />
         </div>
         <Footer />
       </div>

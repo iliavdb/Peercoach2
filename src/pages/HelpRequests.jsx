@@ -33,6 +33,21 @@ const MATCH_STATUS_LABELS = {
   rejected: 'Verzoek afgewezen',
 }
 
+function normalizeEmail(value) {
+  return (value ?? '').trim().toLowerCase()
+}
+
+function isOwnMatchRequest(matchRequest, email) {
+  const normalizedEmail = normalizeEmail(email)
+  if (!normalizedEmail) return false
+
+  const coachEmail = normalizeEmail(
+    matchRequest.coachAccountEmail || matchRequest.coachContact?.email,
+  )
+
+  return coachEmail === normalizedEmail
+}
+
 function formatMeetingDate(value) {
   const date = new Date(`${value}T00:00:00`)
   if (Number.isNaN(date.getTime())) return 'Datum onbekend'
@@ -213,7 +228,9 @@ function HelpRequests({ embedded = false }) {
 
   const selectedMatchRequest = selectedRequest
     ? matchRequests.find(
-      (matchRequest) => String(matchRequest.helpRequestId) === String(selectedRequest.sourceId),
+      (matchRequest) =>
+        String(matchRequest.helpRequestId) === String(selectedRequest.sourceId) &&
+        isOwnMatchRequest(matchRequest, currentEmail),
     )
     : null
   const selectedStudentRequest = selectedRequest
@@ -221,6 +238,11 @@ function HelpRequests({ embedded = false }) {
       (request) => String(request.id) === String(selectedRequest.sourceId),
     )
     : null
+  const canSeeLearnerIdentity = Boolean(
+    selectedMatchRequest?.status === 'approved' &&
+    (selectedMatchRequest.match || selectedMatchRequest.matchId) &&
+    isOwnMatchRequest(selectedMatchRequest, currentEmail),
+  )
 
   const closeDialog = () => {
     setSelectedRequest(null)
@@ -297,6 +319,9 @@ function HelpRequests({ embedded = false }) {
               <LockIcon size={12} />
               {isTeacher ? 'Docentweergave' : 'Peercoach-weergave'}
             </span>
+            <a className="help-topbar__link" href="/mijn-matches">
+              Mijn matches
+            </a>
             <a className="help-topbar__link" href="/portaal">
               Naar het portaal
             </a>
@@ -387,7 +412,9 @@ function HelpRequests({ embedded = false }) {
               ? studentRequests.find((studentRequest) => String(studentRequest.id) === String(request.sourceId))?.contactgegevens
               : null
             const existingMatchRequest = matchRequests.find(
-              (matchRequest) => String(matchRequest.helpRequestId) === String(request.sourceId),
+              (matchRequest) =>
+                String(matchRequest.helpRequestId) === String(request.sourceId) &&
+                isOwnMatchRequest(matchRequest, currentEmail),
             )
             const isMatched = Boolean(existingMatchRequest)
 
@@ -543,7 +570,7 @@ function HelpRequests({ embedded = false }) {
                     </p>
                   </div>
                 </div>
-                {selectedMatchRequest.status === 'approved' && selectedStudentRequest?.contactgegevens && (
+                {canSeeLearnerIdentity && selectedStudentRequest?.contactgegevens && (
                   <section className="help-match-contact" aria-label="Leerlinggegevens na goedkeuring">
                     <h3>Gegevens om de begeleiding te starten</h3>
                     <p><strong>Leerling:</strong> {selectedStudentRequest.contactgegevens.naam}</p>
