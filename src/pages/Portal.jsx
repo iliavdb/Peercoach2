@@ -546,6 +546,16 @@ function Portal() {
         </div>
         <p className="portal-demo-note">Accountgegevens zijn in deze demo alleen lokaal opgeslagen. Voor wijzigingen kun je terecht bij de schooladministratie.</p>
       </section>
+      <section className="portal-card portal-full-card portal-account-actions">
+        <div>
+          <p className="portal-card__eyebrow">SESSIE</p>
+          <h2>Uitloggen</h2>
+          <p className="portal-account-actions__text">Log uit op dit apparaat. Je kunt daarna opnieuw inloggen met je schoolaccount.</p>
+        </div>
+        <button className="portal-primary-button" type="button" onClick={logout}>
+          <span aria-hidden="true">↪</span> Uitloggen
+        </button>
+      </section>
     </>
   )
 
