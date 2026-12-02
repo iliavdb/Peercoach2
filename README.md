@@ -24,6 +24,10 @@ Voor beide voorbeeldaccounts is het wachtwoord `peercoach`. De accounts tonen fi
 De knop **Start demomodus** op de homepage opent de studentdemo direct. De docentdemo is te openen via de rolkeuze op de inlogpagina.
 In het studentportaal kun je een peercoach-afspraak voorbereiden; in het docentportaal kun je studentopvolging afhandelen. Deze voorbeeldacties werken lokaal in de browser.
 
+## Hulpvragen (student)
+
+Via **Hulpvragen** in het studentportaal plaats je een hulpvraag met een vak, een programmeertaal en een omschrijving van je probleem. Je ziet je eigen vragen in het overzicht **Mijn hulpvragen** en kunt ze bewerken of verwijderen. De vragen worden lokaal in de browser bewaard (`localStorage`) en zijn gekoppeld aan het ingelogde demo-account, dus andere accounts zien ze niet.
+
 ## Controleren en bouwen
 
 ```sh
