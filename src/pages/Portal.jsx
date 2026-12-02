@@ -1,49 +1,48 @@
 import { useEffect, useState } from 'react'
 import logo from '../assets/logo.png'
+import { demoAccounts, roleExamples } from '../data/demoUsers.js'
+import {
+  createHelpRequest,
+  loadHelpRequests,
+  programmeertalen,
+  saveHelpRequests,
+  vakken,
+} from '../data/helpRequests.js'
 import './Portal.css'
 
 const navigation = [
   { id: 'overzicht', label: 'Overzicht', icon: '⌂' },
+  { id: 'hulpvragen', label: 'Hulpvragen', icon: '✎', studentOnly: true },
   { id: 'rooster', label: 'Mijn rooster', icon: '▦' },
   { id: 'meldingen', label: 'Notificaties', icon: '♧' },
   { id: 'instellingen', label: 'Instellingen', icon: '⚙' },
   { id: 'account', label: 'Mijn account', icon: '◉' },
 ]
 
-const schedules = {
-  student: [
-    { time: '09:00', end: '10:30', title: 'Rekenen', detail: 'Lokaal B2.14 · Les', color: 'orange' },
-    { time: '10:45', end: '12:15', title: 'Praktijk: elektrotechniek', detail: 'Werkplaats 1 · Praktijk', color: 'blue' },
-    { time: '13:00', end: '14:30', title: 'Nederlands', detail: 'Lokaal A1.08 · Les', color: 'green' },
-    { time: '14:45', end: '15:30', title: 'Peercoach-moment', detail: 'Leerplein · Samen leren', color: 'purple' },
-  ],
-  docent: [
-    { time: '08:30', end: '10:00', title: 'Praktijk elektrotechniek', detail: 'Werkplaats 1 · Klas E2A', color: 'orange' },
-    { time: '10:15', end: '11:45', title: 'Mentoruur', detail: 'Lokaal B2.14 · Klas E2A', color: 'blue' },
-    { time: '12:30', end: '14:00', title: 'Projectbegeleiding', detail: 'Leerplein · Klas E1B', color: 'green' },
-    { time: '14:15', end: '15:00', title: 'Teamoverleg', detail: 'Kamer 2.06 · Techniek', color: 'purple' },
-  ],
+const emptyForm = { vak: '', programmeertaal: '', omschrijving: '' }
+
+function formatRequestDate(isoDate) {
+  const date = new Date(isoDate)
+  if (Number.isNaN(date.getTime())) return ''
+
+  return new Intl.DateTimeFormat('nl-NL', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(date)
 }
 
-const initialNotifications = [
-  { id: 1, title: 'Je rooster is bijgewerkt', text: 'Er is een lokaal gewijzigd voor je eerstvolgende praktijkles.', time: 'Vandaag · 08:42', unread: true, icon: '▦' },
-  { id: 2, title: 'Welkom bij PeerCoach', text: 'Bekijk je portaal en ontdek wat je vandaag kunt doen.', time: 'Gisteren · 15:10', unread: true, icon: '✳' },
-  { id: 3, title: 'Nieuwe week, nieuwe kansen', text: 'Je rooster voor deze week staat voor je klaar.', time: 'Maandag · 09:00', unread: false, icon: '↗' },
-]
-
-const settingOptions = [
-  { id: 'rooster', title: 'Roosterwijzigingen', description: 'Ontvang een melding als je rooster verandert.', enabled: true },
-  { id: 'school', title: 'Schoolmededelingen', description: 'Blijf op de hoogte van nieuws van school.', enabled: true },
-  { id: 'coach', title: 'PeerCoach-updates', description: 'Ontvang tips en updates over samen leren.', enabled: false },
-]
-
 function getStoredUser() {
-  const email = localStorage.getItem('email') || ''
+  const email = localStorage.getItem('email') || sessionStorage.getItem('email') || ''
   if (/^[^\s@]+@student\.zadkine\.nl$/i.test(email)) {
-    return { email, role: 'student' }
+    const account = demoAccounts.find((demoAccount) => demoAccount.email === email.toLowerCase())
+    return { ...account, email, role: 'student' }
   }
   if (/^[^\s@]+@tcrmbo\.nl$/i.test(email)) {
-    return { email, role: 'docent' }
+    const account = demoAccounts.find((demoAccount) => demoAccount.email === email.toLowerCase())
+    return { ...account, email, role: 'docent' }
   }
 
   return null
@@ -52,8 +51,15 @@ function getStoredUser() {
 function Portal() {
   const [user] = useState(getStoredUser)
   const [activePage, setActivePage] = useState('overzicht')
-  const [notifications, setNotifications] = useState(initialNotifications)
-  const [settings, setSettings] = useState(settingOptions)
+  const [notifications, setNotifications] = useState(() => user ? roleExamples[user.role].notifications : [])
+  const [settings, setSettings] = useState(() => user ? roleExamples[user.role].settings : [])
+  const [roleActions, setRoleActions] = useState(() => user ? roleExamples[user.role].actions.items : [])
+  const [helpRequests, setHelpRequests] = useState(() => user ? loadHelpRequests(user.email) : [])
+  const [requestForm, setRequestForm] = useState({ ...emptyForm })
+  const [editingRequestId, setEditingRequestId] = useState(null)
+  const [formError, setFormError] = useState('')
+  const [successMessage, setSuccessMessage] = useState('')
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null)
 
   useEffect(() => {
     if (!user) {
@@ -61,23 +67,31 @@ function Portal() {
     }
   }, [user])
 
+  useEffect(() => {
+    if (user) saveHelpRequests(user.email, helpRequests)
+  }, [helpRequests, user])
+
   if (!user) return null
 
   const isStudent = user.role === 'student'
-  const firstName = isStudent ? `Student ${user.email.split('@')[0]}` : user.email.split('@')[0]
-  const roleLabel = isStudent ? 'Student' : 'Docent'
+  const visibleNavigation = navigation.filter((item) => !item.studentOnly || isStudent)
+  const roleData = roleExamples[user.role]
+  const firstName = user.name || (isStudent ? `Student ${user.email.split('@')[0]}` : user.email.split('@')[0])
+  const roleLabel = roleData.label
   const unreadCount = notifications.filter((notification) => notification.unread).length
+  const openRoleActionCount = roleActions.filter((action) => !action.completed).length
   const today = new Intl.DateTimeFormat('nl-NL', {
     weekday: 'long',
     day: 'numeric',
     month: 'long',
   }).format(new Date())
   const dayName = new Intl.DateTimeFormat('nl-NL', { weekday: 'long' }).format(new Date())
-  const schedule = schedules[user.role]
+  const schedule = roleData.schedule
 
   const logout = () => {
     localStorage.removeItem('email')
     localStorage.removeItem('rememberMe')
+    sessionStorage.removeItem('email')
     window.location.assign('/login')
   }
 
@@ -89,6 +103,72 @@ function Portal() {
     setSettings((current) => current.map((setting) => (
       setting.id === settingId ? { ...setting, enabled: !setting.enabled } : setting
     )))
+  }
+
+  const completeRoleAction = (actionId) => {
+    setRoleActions((current) => current.map((action) => (
+      action.id === actionId ? { ...action, completed: true } : action
+    )))
+  }
+
+  const resetRequestForm = () => {
+    setRequestForm({ ...emptyForm })
+    setEditingRequestId(null)
+    setFormError('')
+  }
+
+  const startEditRequest = (request) => {
+    setRequestForm({
+      vak: request.vak,
+      programmeertaal: request.programmeertaal,
+      omschrijving: request.omschrijving,
+    })
+    setEditingRequestId(request.id)
+    setFormError('')
+    setSuccessMessage('')
+    setConfirmDeleteId(null)
+  }
+
+  const handleRequestChange = (event) => {
+    const { name, value } = event.target
+    setRequestForm((current) => ({ ...current, [name]: value }))
+    if (formError) setFormError('')
+  }
+
+  const handleRequestSubmit = (event) => {
+    event.preventDefault()
+    const vak = requestForm.vak.trim()
+    const programmeertaal = requestForm.programmeertaal.trim()
+    const omschrijving = requestForm.omschrijving.trim()
+
+    if (!vak || !programmeertaal || !omschrijving) {
+      setFormError('Vul het vak, de programmeertaal en de omschrijving in.')
+      return
+    }
+
+    if (editingRequestId) {
+      setHelpRequests((current) => current.map((request) => (
+        request.id === editingRequestId
+          ? { ...request, vak, programmeertaal, omschrijving, updatedAt: new Date().toISOString() }
+          : request
+      )))
+      setSuccessMessage('Je hulpvraag is bijgewerkt.')
+    } else {
+      setHelpRequests((current) => [
+        createHelpRequest({ owner: user.email, vak, programmeertaal, omschrijving }),
+        ...current,
+      ])
+      setSuccessMessage('Je hulpvraag is geplaatst. Een peercoach kan je nu helpen.')
+    }
+
+    resetRequestForm()
+  }
+
+  const deleteRequest = (requestId) => {
+    setHelpRequests((current) => current.filter((request) => request.id !== requestId))
+    if (editingRequestId === requestId) resetRequestForm()
+    setConfirmDeleteId(null)
+    setSuccessMessage('Je hulpvraag is verwijderd.')
   }
 
   const renderSchedule = (compact = false) => (
@@ -183,8 +263,47 @@ function Portal() {
 
       <section className="portal-tip">
         <span className="portal-tip__icon" aria-hidden="true">✳</span>
-        <div><strong>Samen kom je verder</strong><p>{isStudent ? 'Een vraag over de les? Vraag een klasgenoot om samen te oefenen op het leerplein.' : 'Begeleid je klas, geef feedback en houd de voortgang van projecten scherp.'}</p></div>
+        <div><strong>{roleData.highlight.title}</strong><p>{roleData.highlight.text}</p></div>
         <span className="portal-tip__spark" aria-hidden="true">✦</span>
+      </section>
+
+      {isStudent && (
+        <section className="portal-request-teaser">
+          <span className="portal-request-teaser__icon" aria-hidden="true">✎</span>
+          <div>
+            <strong>Hulp nodig bij een specifiek probleem?</strong>
+            <p>Plaats een hulpvraag met vak, programmeertaal en omschrijving. Een peercoach kan je gericht helpen.</p>
+          </div>
+          <button className="portal-primary-button portal-primary-button--small" type="button" onClick={() => setActivePage('hulpvragen')}>
+            {helpRequests.length === 0 ? 'Nieuwe hulpvraag' : `Mijn hulpvragen (${helpRequests.length})`}
+          </button>
+        </section>
+      )}
+
+      <section className="portal-card portal-full-card portal-role-actions">
+        <div className="portal-card__heading">
+          <div><p className="portal-card__eyebrow">{roleData.actions.eyebrow}</p><h2>{roleData.actions.title}</h2></div>
+          <span className="portal-count">{openRoleActionCount} {openRoleActionCount === 1 ? 'open actie' : 'open acties'}</span>
+        </div>
+        <p className="portal-role-actions__intro">{roleData.actions.description}</p>
+        <div className="portal-role-actions__list">
+          {roleActions.map((action) => (
+            <article className="portal-role-action" key={action.id}>
+              <div>
+                <h3>{action.title}</h3>
+                <p>{action.detail}</p>
+              </div>
+              <button
+                className={`portal-secondary-button${action.completed ? ' portal-secondary-button--complete' : ''}`}
+                type="button"
+                disabled={action.completed}
+                onClick={() => completeRoleAction(action.id)}
+              >
+                {action.completed ? action.completedLabel : action.actionLabel}
+              </button>
+            </article>
+          ))}
+        </div>
       </section>
     </>
   )
@@ -219,6 +338,149 @@ function Portal() {
       <section className="portal-card portal-full-card">
         <div className="portal-card__heading"><div><p className="portal-card__eyebrow">INBOX</p><h2>Jouw meldingen <span className="portal-count">{unreadCount} nieuw</span></h2></div></div>
         {renderNotifications()}
+      </section>
+    </>
+  )
+
+  const renderHelpRequestsPage = () => (
+    <>
+      <section className="portal-page-intro portal-page-intro--actions">
+        <div>
+          <p className="portal-eyebrow">SAMEN VERDER</p>
+          <h1>Mijn hulpvragen</h1>
+          <p>Plaats je vraag met het vak, de programmeertaal en wat je precies lastig vindt. Zo kan een peercoach je gericht helpen.</p>
+        </div>
+        <span className="portal-count">
+          {helpRequests.length} {helpRequests.length === 1 ? 'hulpvraag' : 'hulpvragen'}
+        </span>
+      </section>
+
+      {successMessage && <p className="portal-notice" role="status">✳ {successMessage}</p>}
+
+      <section className="portal-card portal-full-card portal-request-form-card" aria-labelledby="portal-hulpvraag-formulier">
+        <div className="portal-card__heading">
+          <div>
+            <p className="portal-card__eyebrow">{editingRequestId ? 'PAS JE VRAAG AAN' : 'NIEUWE HULPVRAAG'}</p>
+            <h2 id="portal-hulpvraag-formulier">{editingRequestId ? 'Hulpvraag bewerken' : 'Nieuwe hulpvraag'}</h2>
+          </div>
+          {editingRequestId && <button className="portal-text-button" type="button" onClick={resetRequestForm}>Annuleren</button>}
+        </div>
+        <p className="portal-request-form-card__intro">
+          Hoe duidelijker je vraag, hoe sneller een peercoach kan meedenken. Je ziet hier alleen je eigen vragen.
+        </p>
+
+        <form className="portal-request-form" onSubmit={handleRequestSubmit}>
+          <datalist id="portal-vakken">
+            {vakken.map((vak) => <option key={vak} value={vak} />)}
+          </datalist>
+          <datalist id="portal-programmeertalen">
+            {programmeertalen.map((taal) => <option key={taal} value={taal} />)}
+          </datalist>
+
+          <div className="portal-request-form__row">
+            <label className="portal-field">
+              <span>Vak <b aria-hidden="true">*</b></span>
+              <input
+                name="vak"
+                type="text"
+                list="portal-vakken"
+                maxLength={80}
+                required
+                placeholder="Bijvoorbeeld Elektrotechniek"
+                value={requestForm.vak}
+                onChange={handleRequestChange}
+              />
+              <small>Kies een voorbeeld of typ je eigen vak.</small>
+            </label>
+            <label className="portal-field">
+              <span>Programmeertaal <b aria-hidden="true">*</b></span>
+              <input
+                name="programmeertaal"
+                type="text"
+                list="portal-programmeertalen"
+                maxLength={60}
+                required
+                placeholder="Bijvoorbeeld JavaScript"
+                value={requestForm.programmeertaal}
+                onChange={handleRequestChange}
+              />
+              <small>Kies een voorbeeld of typ je eigen taal.</small>
+            </label>
+          </div>
+
+          <label className="portal-field">
+            <span>Omschrijving <b aria-hidden="true">*</b></span>
+            <textarea
+              name="omschrijving"
+              rows={4}
+              maxLength={1000}
+              required
+              placeholder="Waar loop je precies tegenaan? Wat heb je al geprobeerd?"
+              value={requestForm.omschrijving}
+              onChange={handleRequestChange}
+            />
+            <small>Beschrijf je probleem concreet: maximaal 1000 tekens ({requestForm.omschrijving.length}/1000).</small>
+          </label>
+
+          {formError && <p className="portal-form-error" role="alert">{formError}</p>}
+
+          <div className="portal-request-form__actions">
+            <button className="portal-primary-button" type="submit">
+              {editingRequestId ? 'Wijzigingen opslaan' : 'Plaats hulpvraag'}
+            </button>
+            {editingRequestId && (
+              <button className="portal-secondary-button" type="button" onClick={resetRequestForm}>Annuleren</button>
+            )}
+          </div>
+        </form>
+      </section>
+
+      <section className="portal-card portal-full-card" aria-labelledby="portal-mijn-vragen">
+        <div className="portal-card__heading">
+          <div><p className="portal-card__eyebrow">JOUW VRAGEN</p><h2 id="portal-mijn-vragen">Overzicht van je hulpvragen</h2></div>
+        </div>
+
+        {helpRequests.length === 0 ? (
+          <div className="portal-request-empty">
+            <span aria-hidden="true">✎</span>
+            <strong>Je hebt nog geen hulpvragen.</strong>
+            <p>Vul hierboven het formulier in om je eerste hulpvraag te plaatsen.</p>
+          </div>
+        ) : (
+          <div className="portal-request-list">
+            {helpRequests.map((request) => (
+              <article className="portal-request" key={request.id}>
+                <span className="portal-request__icon" aria-hidden="true">✎</span>
+                <div className="portal-request__body">
+                  <div className="portal-request__heading">
+                    <h3>{request.vak}</h3>
+                    <span className="portal-request__status">Open voor peercoach</span>
+                  </div>
+                  <span className="portal-request__language">{request.programmeertaal}</span>
+                  <p className="portal-request__description">{request.omschrijving}</p>
+                  <p className="portal-request__meta">
+                    Geplaatst op {formatRequestDate(request.createdAt)}
+                    {request.updatedAt && request.updatedAt !== request.createdAt
+                      ? ` · Bijgewerkt op ${formatRequestDate(request.updatedAt)}`
+                      : ''}
+                  </p>
+                  {confirmDeleteId === request.id ? (
+                    <div className="portal-request__confirm" role="group" aria-label={`Hulpvraag ${request.vak} verwijderen?`}>
+                      <span>Deze hulpvraag verwijderen?</span>
+                      <button className="portal-danger-button" type="button" onClick={() => deleteRequest(request.id)}>Ja, verwijder</button>
+                      <button className="portal-secondary-button" type="button" onClick={() => setConfirmDeleteId(null)}>Annuleren</button>
+                    </div>
+                  ) : (
+                    <div className="portal-request__actions">
+                      <button className="portal-text-button portal-text-button--inline" type="button" onClick={() => startEditRequest(request)}>Bewerken</button>
+                      <button className="portal-text-button portal-text-button--inline portal-text-button--danger" type="button" onClick={() => { setConfirmDeleteId(request.id); setSuccessMessage('') }}>Verwijderen</button>
+                    </div>
+                  )}
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
       </section>
     </>
   )
@@ -262,11 +524,12 @@ function Portal() {
           <div><span>E-mailadres</span><strong>{user.email}</strong></div>
           <div><span>Rol</span><strong>{roleLabel}</strong></div>
           <div><span>School</span><strong>Techniek College Rotterdam</strong></div>
-          {isStudent ? (
-            <div><span>Studentnummer</span><strong>{user.email.split('@')[0]}</strong></div>
-          ) : (
-            <div><span>Werkzaam als</span><strong>Docent / begeleider</strong></div>
-          )}
+          {(user.details || (isStudent
+            ? [{ label: 'Studentnummer', value: 'Wordt gekoppeld aan je schoolaccount' }]
+            : [{ label: 'Werkzaam als', value: 'Docent / begeleider' }]
+          )).map((detail) => (
+            <div key={detail.label}><span>{detail.label}</span><strong>{detail.value}</strong></div>
+          ))}
         </div>
         <p className="portal-demo-note">Accountgegevens zijn in deze demo alleen lokaal opgeslagen. Voor wijzigingen kun je terecht bij de schooladministratie.</p>
       </section>
@@ -275,6 +538,7 @@ function Portal() {
 
   const pageContent = {
     overzicht: renderOverview,
+    hulpvragen: isStudent ? renderHelpRequestsPage : renderOverview,
     rooster: renderSchedulePage,
     meldingen: renderNotificationsPage,
     instellingen: renderSettingsPage,
@@ -288,11 +552,12 @@ function Portal() {
           <img src={logo} alt="" /><span><strong>PeerCoach</strong><small>JOUW LEEROMGEVING</small></span>
         </a>
         <p className="portal-nav-label">MENU</p>
-        <nav className="portal-nav" aria-label="Portaal navigatie">
-          {navigation.map((item) => (
+        <nav className="portal-nav" aria-label="Portaal navigatie" style={{ '--portal-nav-count': visibleNavigation.length }}>
+          {visibleNavigation.map((item) => (
             <button className={`portal-nav__item${activePage === item.id ? ' portal-nav__item--active' : ''}`} type="button" key={item.id} onClick={() => setActivePage(item.id)}>
               <span className="portal-nav__icon" aria-hidden="true">{item.icon}</span><span>{item.label}</span>
               {item.id === 'meldingen' && unreadCount > 0 && <span className="portal-nav__count">{unreadCount}</span>}
+              {item.id === 'hulpvragen' && helpRequests.length > 0 && <span className="portal-nav__count">{helpRequests.length}</span>}
             </button>
           ))}
           <a className="portal-nav__item" href="/mijn-hulpvragen">
@@ -306,7 +571,14 @@ function Portal() {
           </a>
         </nav>
         <div className="portal-sidebar__bottom">
-          <div className="portal-help-card"><span aria-hidden="true">✦</span><strong>Kom je ergens niet uit?</strong><p>Vraag hulp aan je docent of mentor.</p></div>
+          {isStudent ? (
+            <button className="portal-help-card portal-help-card--action" type="button" onClick={() => setActivePage('hulpvragen')}>
+              <span aria-hidden="true">✎</span><strong>Kom je ergens niet uit?</strong>
+              <p>Plaats een hulpvraag en laat een peercoach je helpen. <b aria-hidden="true">→</b></p>
+            </button>
+          ) : (
+            <div className="portal-help-card"><span aria-hidden="true">✦</span><strong>Kom je ergens niet uit?</strong><p>Vraag hulp aan je docent of mentor.</p></div>
+          )}
           <button className="portal-logout" type="button" onClick={logout}><span aria-hidden="true">↪</span> Uitloggen</button>
           <span className="portal-sidebar__version">PeerCoach · Demoportaal</span>
         </div>
