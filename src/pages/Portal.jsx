@@ -1,123 +1,71 @@
 import { useEffect, useState } from 'react'
 import logo from '../assets/logo.png'
+import UserManagement from '../components/UserManagement.jsx'
+import { can, permissions } from '../data/accessControl.js'
+import { demoAccounts, roleExamples } from '../data/demoUsers.js'
 import {
+  createHelpRequest,
   loadHelpRequests,
-  loadMatchRequests,
-  updateMatchRequest,
-} from '../utils/helpRequestStorage.js'
-import HelpRequests from './HelpRequests.jsx'
-import HelpRequestOverview from './HelpRequestOverview.jsx'
-import HelpRequestNew from './HelpRequestNew.jsx'
-import HelpRequestEdit from './HelpRequestEdit.jsx'
+  programmeertalen,
+  saveHelpRequests,
+  vakken,
+} from '../data/helpRequests.js'
+import { loadManagedUsers } from '../data/userManagement.js'
 import './Portal.css'
 
 const navigation = [
   { id: 'overzicht', label: 'Overzicht', icon: '⌂' },
+  { id: 'hulpvragen', label: 'Hulpvragen', icon: '✎', studentOnly: true },
   { id: 'rooster', label: 'Mijn rooster', icon: '▦' },
   { id: 'meldingen', label: 'Notificaties', icon: '♧' },
+  { id: 'gebruikers', label: 'Gebruikers', icon: '♙', roles: ['beheerder', 'coordinator'] },
   { id: 'instellingen', label: 'Instellingen', icon: '⚙' },
   { id: 'account', label: 'Mijn account', icon: '◉' },
 ]
 
-const helpNavigation = [
-  { id: 'mijn-hulpvragen', label: 'Mijn hulpvragen', icon: '✎' },
-  { id: 'hulpvraag-nieuw', label: 'Hulpvraag plaatsen', icon: '＋' },
-  { id: 'hulpvragen', label: 'Open hulpvragen', icon: '↗' },
-]
+const emptyForm = { vak: '', programmeertaal: '', omschrijving: '' }
 
-const schedules = {
-  student: [
-    { time: '09:00', end: '10:30', title: 'Rekenen', detail: 'Lokaal B2.14 · Les', color: 'orange' },
-    { time: '10:45', end: '12:15', title: 'Praktijk: elektrotechniek', detail: 'Werkplaats 1 · Praktijk', color: 'blue' },
-    { time: '13:00', end: '14:30', title: 'Nederlands', detail: 'Lokaal A1.08 · Les', color: 'green' },
-    { time: '14:45', end: '15:30', title: 'Peercoach-moment', detail: 'Leerplein · Samen leren', color: 'purple' },
-  ],
-  docent: [
-    { time: '08:30', end: '10:00', title: 'Praktijk elektrotechniek', detail: 'Werkplaats 1 · Klas E2A', color: 'orange' },
-    { time: '10:15', end: '11:45', title: 'Mentoruur', detail: 'Lokaal B2.14 · Klas E2A', color: 'blue' },
-    { time: '12:30', end: '14:00', title: 'Projectbegeleiding', detail: 'Leerplein · Klas E1B', color: 'green' },
-    { time: '14:15', end: '15:00', title: 'Teamoverleg', detail: 'Kamer 2.06 · Techniek', color: 'purple' },
-  ],
-}
-
-const initialNotifications = [
-  { id: 1, title: 'Je rooster is bijgewerkt', text: 'Er is een lokaal gewijzigd voor je eerstvolgende praktijkles.', time: 'Vandaag · 08:42', unread: true, icon: '▦' },
-  { id: 2, title: 'Welkom bij PeerCoach', text: 'Bekijk je portaal en ontdek wat je vandaag kunt doen.', time: 'Gisteren · 15:10', unread: true, icon: '✳' },
-  { id: 3, title: 'Nieuwe week, nieuwe kansen', text: 'Je rooster voor deze week staat voor je klaar.', time: 'Maandag · 09:00', unread: false, icon: '↗' },
-]
-
-const settingOptions = [
-  { id: 'rooster', title: 'Roosterwijzigingen', description: 'Ontvang een melding als je rooster verandert.', enabled: true },
-  { id: 'school', title: 'Schoolmededelingen', description: 'Blijf op de hoogte van nieuws van school.', enabled: true },
-  { id: 'coach', title: 'PeerCoach-updates', description: 'Ontvang tips en updates over samen leren.', enabled: false },
-]
-
-function getStoredUser() {
-  const email = (localStorage.getItem('email') || sessionStorage.getItem('email') || '')
-    .trim()
-    .toLowerCase()
-  if (/^[^\s@]+@student\.zadkine\.nl$/i.test(email)) {
-    return { email, role: 'student' }
-  }
-  if (/^[^\s@]+@tcrmbo\.nl$/i.test(email)) {
-    return { email, role: 'docent' }
-  }
-
-  return null
-}
-
-function getLocalDateKey(date) {
-  return [
-    date.getFullYear(),
-    String(date.getMonth() + 1).padStart(2, '0'),
-    String(date.getDate()).padStart(2, '0'),
-  ].join('-')
-}
-
-function formatMeetingDate(value) {
-  const date = new Date(`${value}T00:00:00`)
-  if (Number.isNaN(date.getTime())) return 'Datum onbekend'
+function formatRequestDate(isoDate) {
+  const date = new Date(isoDate)
+  if (Number.isNaN(date.getTime())) return ''
 
   return new Intl.DateTimeFormat('nl-NL', {
-    weekday: 'long',
     day: 'numeric',
     month: 'long',
     year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
   }).format(date)
 }
 
-function notificationReadStorageKey(email) {
-  return `peercoach_notificaties_gezien_${encodeURIComponent(email)}`
-}
+function getStoredUser() {
+  const email = localStorage.getItem('email') || sessionStorage.getItem('email') || ''
+  const normalizedEmail = email.toLowerCase()
+  const managedUser = loadManagedUsers().find((user) => user.email.toLowerCase() === normalizedEmail)
 
-function loadReadMatchNotificationIds(email) {
-  try {
-    const raw = localStorage.getItem(notificationReadStorageKey(email))
-    const ids = raw ? JSON.parse(raw) : []
-    return Array.isArray(ids) ? ids : []
-  } catch {
-    return []
+  if (!managedUser) return null
+
+  const account = demoAccounts.find((demoAccount) => demoAccount.email === normalizedEmail)
+  return {
+    ...account,
+    name: managedUser.name,
+    email: managedUser.email,
+    role: managedUser.role,
   }
 }
 
 function Portal() {
   const [user] = useState(getStoredUser)
-  const [readMatchNotificationIds, setReadMatchNotificationIds] = useState(
-    () => loadReadMatchNotificationIds(user?.email ?? ''),
-  )
   const [activePage, setActivePage] = useState('overzicht')
-  const [notifications, setNotifications] = useState(initialNotifications)
-  const [settings, setSettings] = useState(settingOptions)
-  const [matchRequests, setMatchRequests] = useState(loadMatchRequests)
-  const [helpRequests, setHelpRequests] = useState(loadHelpRequests)
-  const [matchFilter, setMatchFilter] = useState('all')
-  const [selectedMatchRequestId, setSelectedMatchRequestId] = useState(null)
-  const [matchActionError, setMatchActionError] = useState('')
-  const [matchActionNotice, setMatchActionNotice] = useState('')
-  const [notificationActionError, setNotificationActionError] = useState('')
-  const [requestNotice, setRequestNotice] = useState('')
-  const [editingHelpRequestId, setEditingHelpRequestId] = useState(null)
-  const [meetingTimes, setMeetingTimes] = useState({})
+  const [notifications, setNotifications] = useState(() => user ? roleExamples[user.role].notifications : [])
+  const [settings, setSettings] = useState(() => user ? roleExamples[user.role].settings : [])
+  const [roleActions, setRoleActions] = useState(() => user ? roleExamples[user.role].actions.items : [])
+  const [helpRequests, setHelpRequests] = useState(() => user ? loadHelpRequests(user.email) : [])
+  const [requestForm, setRequestForm] = useState({ ...emptyForm })
+  const [editingRequestId, setEditingRequestId] = useState(null)
+  const [formError, setFormError] = useState('')
+  const [successMessage, setSuccessMessage] = useState('')
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null)
 
   useEffect(() => {
     if (!user) {
@@ -126,160 +74,26 @@ function Portal() {
   }, [user])
 
   useEffect(() => {
-    function refreshStoredRequests() {
-      setMatchRequests(loadMatchRequests())
-      setHelpRequests(loadHelpRequests())
-      setReadMatchNotificationIds(loadReadMatchNotificationIds(user?.email ?? ''))
-    }
-
-    window.addEventListener('storage', refreshStoredRequests)
-    return () => window.removeEventListener('storage', refreshStoredRequests)
-  }, [user])
-
-  useEffect(() => {
-    if (!selectedMatchRequestId) return undefined
-
-    function handleKeyDown(event) {
-      if (event.key === 'Escape') setSelectedMatchRequestId(null)
-    }
-
-    document.addEventListener('keydown', handleKeyDown)
-    return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [selectedMatchRequestId])
+    if (user) saveHelpRequests(user.email, helpRequests)
+  }, [helpRequests, user])
 
   if (!user) return null
 
   const isStudent = user.role === 'student'
-  const firstName = user.email
-    .split('@')[0]
-    .split(/[._-]/)
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(' ')
-  const roleLabel = isStudent ? 'Student' : 'Docent'
-  const portalNavigation = isStudent
-    ? navigation
-    : [...navigation, { id: 'matchverzoeken', label: 'Matchverzoeken', icon: '⇄' }]
-  const currentPageLabel = portalNavigation.find((item) => item.id === activePage)?.label
-    ?? helpNavigation.find((item) => item.id === activePage)?.label
-    ?? (activePage === 'hulpvraag-bewerken' ? 'Hulpvraag bewerken' : undefined)
-  const selectedMatchRequest = matchRequests.find(
-    (matchRequest) => String(matchRequest.id) === String(selectedMatchRequestId),
-  )
-  const selectedHelpRequest = selectedMatchRequest
-    ? helpRequests.find(
-      (request) => String(request.id) === String(selectedMatchRequest.helpRequestId),
-    )
-    : null
-  const pendingMatchCount = matchRequests.filter(
-    (matchRequest) => (matchRequest.status ?? 'pending') === 'pending',
-  ).length
-  const pendingMatchRequests = matchRequests.filter(
-    (matchRequest) => (matchRequest.status ?? 'pending') === 'pending',
-  )
-  const peerCoachMeetings = isStudent
-    ? matchRequests
-      .filter((matchRequest) => {
-        const helpRequest = helpRequests.find(
-          (request) => String(request.id) === String(matchRequest.helpRequestId),
-        )
-        const ownerEmail = (
-          matchRequest.studentEmail ||
-          helpRequest?.studentEmail ||
-          helpRequest?.contactgegevens?.email ||
-          ''
-        ).toLowerCase()
-        const coachEmail = (
-          matchRequest.coachAccountEmail ||
-          matchRequest.coachContact?.email ||
-          ''
-        ).toLowerCase()
-        const isParticipant = ownerEmail === user.email || coachEmail === user.email
-        const isApproved = (matchRequest.status ?? 'pending') === 'approved'
-        const meetingDate = matchRequest.match?.meetingDate || matchRequest.meetingDate
-        const meetingTime = matchRequest.match?.meetingTime || matchRequest.meetingTime
-
-        return isParticipant && isApproved && meetingDate && meetingTime
-      })
-      .map((matchRequest) => {
-        const helpRequest = helpRequests.find(
-          (request) => String(request.id) === String(matchRequest.helpRequestId),
-        )
-        const ownerEmail = (
-          matchRequest.studentEmail ||
-          helpRequest?.studentEmail ||
-          helpRequest?.contactgegevens?.email ||
-          ''
-        ).toLowerCase()
-        const isLearner = ownerEmail === user.email
-
-        return {
-          ...matchRequest,
-          meetingDate: matchRequest.match?.meetingDate || matchRequest.meetingDate,
-          meetingTime: matchRequest.match?.meetingTime || matchRequest.meetingTime,
-          meetingDay: matchRequest.match?.meetingDay || matchRequest.meetingDay,
-          partnerName: isLearner
-            ? matchRequest.coachContact?.naam
-            : helpRequest?.contactgegevens?.naam,
-        }
-      })
-    : []
-  const matchNotifications = isStudent
-    ? peerCoachMeetings.map((matchRequest) => {
-      const id = `match-approved-${matchRequest.id}`
-      const isRead = readMatchNotificationIds.includes(id)
-
-      return {
-        id,
-        title: 'Match goedgekeurd door docent',
-        text: `Je afspraak${matchRequest.partnerName ? ` met ${matchRequest.partnerName}` : ''} is gepland op ${formatMeetingDate(matchRequest.meetingDate)} om ${matchRequest.meetingTime}.`,
-        time: 'Rooster bijgewerkt',
-        unread: !isRead,
-        icon: '✓',
-        openSchedule: true,
-      }
-    })
-    : pendingMatchRequests.map((matchRequest) => {
-      const id = `match-pending-${matchRequest.id}`
-      const isRead = readMatchNotificationIds.includes(id)
-      const helpRequest = helpRequests.find(
-        (request) => String(request.id) === String(matchRequest.helpRequestId),
-      )
-
-      return {
-        id,
-        matchRequestId: matchRequest.id,
-        title: 'Goedkeuring van matchverzoek nodig',
-        text: `${helpRequest?.contactgegevens?.naam || 'Een student'} · ${matchRequest.helpRequestTitle || 'hulpvraag'} · ${matchRequest.meetingDay || 'dag onbekend'}`,
-        time: 'Wacht op beoordeling',
-        unread: !isRead,
-        icon: '⇄',
-      }
-    })
-  const visibleNotifications = [...matchNotifications, ...notifications]
+  const roleData = roleExamples[user.role]
+  const firstName = user.name || (isStudent ? `Student ${user.email.split('@')[0]}` : user.email.split('@')[0])
+  const roleLabel = roleData.label
+  const canManageUsers = can(user.role, permissions.manageUsers)
+  const visibleNavigation = navigation.filter((item) => (!item.studentOnly || isStudent) && (!item.roles || item.roles.includes(user.role)))
   const unreadCount = notifications.filter((notification) => notification.unread).length
-    + matchNotifications.filter((notification) => notification.unread).length
-  const now = new Date()
-  const todayDateKey = getLocalDateKey(now)
+  const openRoleActionCount = roleActions.filter((action) => !action.completed).length
   const today = new Intl.DateTimeFormat('nl-NL', {
     weekday: 'long',
     day: 'numeric',
     month: 'long',
-  }).format(now)
-  const dayName = new Intl.DateTimeFormat('nl-NL', { weekday: 'long' }).format(now)
-  const schedule = schedules[user.role]
-  const todaySchedule = [
-    ...schedule,
-    ...peerCoachMeetings
-      .filter((matchRequest) => matchRequest.meetingDate === todayDateKey)
-      .map((matchRequest) => ({
-        time: matchRequest.meetingTime,
-        title: 'Peercoachafspraak',
-        detail: matchRequest.partnerName
-          ? `Samen met ${matchRequest.partnerName} · ${matchRequest.meetingDay}`
-          : `Samen oefenen · ${matchRequest.meetingDay}`,
-        color: 'purple',
-      })),
-  ].sort((first, second) => first.time.localeCompare(second.time))
+  }).format(new Date())
+  const dayName = new Intl.DateTimeFormat('nl-NL', { weekday: 'long' }).format(new Date())
+  const schedule = roleData.schedule
 
   const logout = () => {
     localStorage.removeItem('email')
@@ -289,24 +103,7 @@ function Portal() {
   }
 
   const markAllRead = () => {
-    const updatedReadIds = [...new Set([
-      ...readMatchNotificationIds,
-      ...matchNotifications.map((notification) => notification.id),
-    ])]
-
-    try {
-      localStorage.setItem(
-        notificationReadStorageKey(user.email),
-        JSON.stringify(updatedReadIds),
-      )
-    } catch {
-      setNotificationActionError('De notificaties zijn niet als gelezen opgeslagen. Probeer het opnieuw.')
-      return
-    }
-
-    setReadMatchNotificationIds(updatedReadIds)
     setNotifications((current) => current.map((notification) => ({ ...notification, unread: false })))
-    setNotificationActionError('')
   }
 
   const toggleSetting = (settingId) => {
@@ -315,14 +112,77 @@ function Portal() {
     )))
   }
 
+  const completeRoleAction = (actionId) => {
+    setRoleActions((current) => current.map((action) => (
+      action.id === actionId ? { ...action, completed: true } : action
+    )))
+  }
+
+  const resetRequestForm = () => {
+    setRequestForm({ ...emptyForm })
+    setEditingRequestId(null)
+    setFormError('')
+  }
+
+  const startEditRequest = (request) => {
+    setRequestForm({
+      vak: request.vak,
+      programmeertaal: request.programmeertaal,
+      omschrijving: request.omschrijving,
+    })
+    setEditingRequestId(request.id)
+    setFormError('')
+    setSuccessMessage('')
+    setConfirmDeleteId(null)
+  }
+
+  const handleRequestChange = (event) => {
+    const { name, value } = event.target
+    setRequestForm((current) => ({ ...current, [name]: value }))
+    if (formError) setFormError('')
+  }
+
+  const handleRequestSubmit = (event) => {
+    event.preventDefault()
+    const vak = requestForm.vak.trim()
+    const programmeertaal = requestForm.programmeertaal.trim()
+    const omschrijving = requestForm.omschrijving.trim()
+
+    if (!vak || !programmeertaal || !omschrijving) {
+      setFormError('Vul het vak, de programmeertaal en de omschrijving in.')
+      return
+    }
+
+    if (editingRequestId) {
+      setHelpRequests((current) => current.map((request) => (
+        request.id === editingRequestId
+          ? { ...request, vak, programmeertaal, omschrijving, updatedAt: new Date().toISOString() }
+          : request
+      )))
+      setSuccessMessage('Je hulpvraag is bijgewerkt.')
+    } else {
+      setHelpRequests((current) => [
+        createHelpRequest({ owner: user.email, vak, programmeertaal, omschrijving }),
+        ...current,
+      ])
+      setSuccessMessage('Je hulpvraag is geplaatst. Een peercoach kan je nu helpen.')
+    }
+
+    resetRequestForm()
+  }
+
+  const deleteRequest = (requestId) => {
+    setHelpRequests((current) => current.filter((request) => request.id !== requestId))
+    if (editingRequestId === requestId) resetRequestForm()
+    setConfirmDeleteId(null)
+    setSuccessMessage('Je hulpvraag is verwijderd.')
+  }
+
   const renderSchedule = (compact = false) => (
     <div className={`portal-schedule${compact ? ' portal-schedule--compact' : ''}`}>
-      {todaySchedule.map((item) => (
-        <article className="portal-schedule__item" key={`${item.time}-${item.title}`}>
-          <time className="portal-schedule__time">
-            {item.time}
-            {item.end && <span>{item.end}</span>}
-          </time>
+      {schedule.map((item) => (
+        <article className="portal-schedule__item" key={item.time}>
+          <time className="portal-schedule__time">{item.time}<span>{item.end}</span></time>
           <span className={`portal-schedule__marker portal-schedule__marker--${item.color}`} aria-hidden="true" />
           <div className="portal-schedule__details">
             <h3>{item.title}</h3>
@@ -335,11 +195,11 @@ function Portal() {
   )
 
   const renderNotifications = (compact = false) => {
-    const displayedNotifications = compact ? visibleNotifications.slice(0, 2) : visibleNotifications
+    const visibleNotifications = compact ? notifications.slice(0, 2) : notifications
 
     return (
       <div className="portal-notifications">
-        {displayedNotifications.map((notification) => (
+        {visibleNotifications.map((notification) => (
           <article className={`portal-notification${notification.unread ? ' portal-notification--unread' : ''}`} key={notification.id}>
             <span className="portal-notification__icon" aria-hidden="true">{notification.icon}</span>
             <div className="portal-notification__body">
@@ -349,31 +209,10 @@ function Portal() {
               </div>
               <p>{notification.text}</p>
               <time>{notification.time}</time>
-              {notification.matchRequestId && (
-                <button
-                  className="portal-text-button"
-                  type="button"
-                  onClick={() => {
-                    setSelectedMatchRequestId(notification.matchRequestId)
-                    setActivePage('matchverzoeken')
-                  }}
-                >
-                  Beoordelen <span aria-hidden="true">→</span>
-                </button>
-              )}
-              {notification.openSchedule && (
-                <button
-                  className="portal-text-button"
-                  type="button"
-                  onClick={() => setActivePage('rooster')}
-                >
-                  Bekijk rooster <span aria-hidden="true">→</span>
-                </button>
-              )}
             </div>
           </article>
         ))}
-        {displayedNotifications.length === 0 && (
+        {visibleNotifications.length === 0 && (
           <p className="portal-empty">Je hebt nog geen notificaties.</p>
         )}
       </div>
@@ -394,12 +233,12 @@ function Portal() {
       <section className="portal-stats" aria-label="Jouw dag in cijfers">
         <article className="portal-stat">
           <span className="portal-stat__icon portal-stat__icon--orange" aria-hidden="true">▦</span>
-          <div><p>Op je rooster</p><strong>{todaySchedule.length} <small>activiteiten</small></strong></div>
+          <div><p>Op je rooster</p><strong>{schedule.length} <small>activiteiten</small></strong></div>
           <span className="portal-stat__hint">vandaag</span>
         </article>
         <article className="portal-stat">
           <span className="portal-stat__icon portal-stat__icon--blue" aria-hidden="true">◷</span>
-          <div><p>Eerstvolgende start</p><strong>{todaySchedule[0].time} <small>uur</small></strong></div>
+          <div><p>Eerstvolgende start</p><strong>{schedule[0].time} <small>uur</small></strong></div>
           <span className="portal-stat__hint">op tijd erbij</span>
         </article>
         <article className="portal-stat">
@@ -431,8 +270,47 @@ function Portal() {
 
       <section className="portal-tip">
         <span className="portal-tip__icon" aria-hidden="true">✳</span>
-        <div><strong>Samen kom je verder</strong><p>{isStudent ? 'Een vraag over de les? Vraag een klasgenoot om samen te oefenen op het leerplein.' : 'Begeleid je klas, geef feedback en houd de voortgang van projecten scherp.'}</p></div>
+        <div><strong>{roleData.highlight.title}</strong><p>{roleData.highlight.text}</p></div>
         <span className="portal-tip__spark" aria-hidden="true">✦</span>
+      </section>
+
+      {isStudent && (
+        <section className="portal-request-teaser">
+          <span className="portal-request-teaser__icon" aria-hidden="true">✎</span>
+          <div>
+            <strong>Hulp nodig bij een specifiek probleem?</strong>
+            <p>Plaats een hulpvraag met vak, programmeertaal en omschrijving. Een peercoach kan je gericht helpen.</p>
+          </div>
+          <button className="portal-primary-button portal-primary-button--small" type="button" onClick={() => setActivePage('hulpvragen')}>
+            {helpRequests.length === 0 ? 'Nieuwe hulpvraag' : `Mijn hulpvragen (${helpRequests.length})`}
+          </button>
+        </section>
+      )}
+
+      <section className="portal-card portal-full-card portal-role-actions">
+        <div className="portal-card__heading">
+          <div><p className="portal-card__eyebrow">{roleData.actions.eyebrow}</p><h2>{roleData.actions.title}</h2></div>
+          <span className="portal-count">{openRoleActionCount} {openRoleActionCount === 1 ? 'open actie' : 'open acties'}</span>
+        </div>
+        <p className="portal-role-actions__intro">{roleData.actions.description}</p>
+        <div className="portal-role-actions__list">
+          {roleActions.map((action) => (
+            <article className="portal-role-action" key={action.id}>
+              <div>
+                <h3>{action.title}</h3>
+                <p>{action.detail}</p>
+              </div>
+              <button
+                className={`portal-secondary-button${action.completed ? ' portal-secondary-button--complete' : ''}`}
+                type="button"
+                disabled={action.completed}
+                onClick={() => completeRoleAction(action.id)}
+              >
+                {action.completed ? action.completedLabel : action.actionLabel}
+              </button>
+            </article>
+          ))}
+        </div>
       </section>
     </>
   )
@@ -450,34 +328,8 @@ function Portal() {
           <span className="portal-date-chip">Vandaag</span>
         </div>
         {renderSchedule()}
-        <p className="portal-demo-note">Dit demo-rooster bevat voorbeeldlessen en je goedgekeurde peercoachafspraken. Raadpleeg de officiële schoolomgeving voor actuele lestijden en lokalen.</p>
+        <p className="portal-demo-note">Dit is een voorbeeldrooster. Voor actuele lestijden en lokalen, raadpleeg de officiële schoolomgeving.</p>
       </section>
-      {peerCoachMeetings.filter((meeting) => meeting.meetingDate > todayDateKey).length > 0 && (
-        <section className="portal-card portal-full-card portal-upcoming-meetings">
-          <div className="portal-card__heading">
-            <div>
-              <p className="portal-card__eyebrow">SAMEN LEREN</p>
-              <h2>Aankomende peercoachafspraken</h2>
-            </div>
-          </div>
-          {peerCoachMeetings
-            .filter((meeting) => meeting.meetingDate > todayDateKey)
-            .sort((first, second) => (
-              `${first.meetingDate} ${first.meetingTime}`.localeCompare(
-                `${second.meetingDate} ${second.meetingTime}`,
-              )
-            ))
-            .map((meeting) => (
-              <article className="portal-upcoming-meeting" key={meeting.id}>
-                <time dateTime={`${meeting.meetingDate}T${meeting.meetingTime}`}>
-                  {formatMeetingDate(meeting.meetingDate)} · {meeting.meetingTime}
-                </time>
-                <strong>Peercoachafspraak</strong>
-                <span>{meeting.partnerName ? `Samen met ${meeting.partnerName}` : 'Samen oefenen'}</span>
-              </article>
-            ))}
-        </section>
-      )}
       <section className="portal-week-card">
         <span aria-hidden="true">✦</span><div><strong>Goed voorbereid op pad</strong><p>Controleer voor vertrek altijd de officiële schoolomgeving op roosterwijzigingen.</p></div>
       </section>
@@ -490,10 +342,152 @@ function Portal() {
         <div><p className="portal-eyebrow">DIT WIL JE WETEN</p><h1>Notificaties</h1><p>{isStudent ? 'Alle updates over jouw rooster en PeerCoach op één plek.' : 'Alle updates over je lessen, mentoruren en studentvolging op één plek.'}</p></div>
         <button className="portal-secondary-button" type="button" onClick={markAllRead} disabled={unreadCount === 0}>Markeer alles als gelezen</button>
       </section>
-      {notificationActionError && <p className="portal-match-error" role="alert">{notificationActionError}</p>}
       <section className="portal-card portal-full-card">
         <div className="portal-card__heading"><div><p className="portal-card__eyebrow">INBOX</p><h2>Jouw meldingen <span className="portal-count">{unreadCount} nieuw</span></h2></div></div>
         {renderNotifications()}
+      </section>
+    </>
+  )
+
+  const renderHelpRequestsPage = () => (
+    <>
+      <section className="portal-page-intro portal-page-intro--actions">
+        <div>
+          <p className="portal-eyebrow">SAMEN VERDER</p>
+          <h1>Mijn hulpvragen</h1>
+          <p>Plaats je vraag met het vak, de programmeertaal en wat je precies lastig vindt. Zo kan een peercoach je gericht helpen.</p>
+        </div>
+        <span className="portal-count">
+          {helpRequests.length} {helpRequests.length === 1 ? 'hulpvraag' : 'hulpvragen'}
+        </span>
+      </section>
+
+      {successMessage && <p className="portal-notice" role="status">✳ {successMessage}</p>}
+
+      <section className="portal-card portal-full-card portal-request-form-card" aria-labelledby="portal-hulpvraag-formulier">
+        <div className="portal-card__heading">
+          <div>
+            <p className="portal-card__eyebrow">{editingRequestId ? 'PAS JE VRAAG AAN' : 'NIEUWE HULPVRAAG'}</p>
+            <h2 id="portal-hulpvraag-formulier">{editingRequestId ? 'Hulpvraag bewerken' : 'Nieuwe hulpvraag'}</h2>
+          </div>
+          {editingRequestId && <button className="portal-text-button" type="button" onClick={resetRequestForm}>Annuleren</button>}
+        </div>
+        <p className="portal-request-form-card__intro">
+          Hoe duidelijker je vraag, hoe sneller een peercoach kan meedenken. Je ziet hier alleen je eigen vragen.
+        </p>
+
+        <form className="portal-request-form" onSubmit={handleRequestSubmit}>
+          <datalist id="portal-vakken">
+            {vakken.map((vak) => <option key={vak} value={vak} />)}
+          </datalist>
+          <datalist id="portal-programmeertalen">
+            {programmeertalen.map((taal) => <option key={taal} value={taal} />)}
+          </datalist>
+
+          <div className="portal-request-form__row">
+            <label className="portal-field">
+              <span>Vak <b aria-hidden="true">*</b></span>
+              <input
+                name="vak"
+                type="text"
+                list="portal-vakken"
+                maxLength={80}
+                required
+                placeholder="Bijvoorbeeld Elektrotechniek"
+                value={requestForm.vak}
+                onChange={handleRequestChange}
+              />
+              <small>Kies een voorbeeld of typ je eigen vak.</small>
+            </label>
+            <label className="portal-field">
+              <span>Programmeertaal <b aria-hidden="true">*</b></span>
+              <input
+                name="programmeertaal"
+                type="text"
+                list="portal-programmeertalen"
+                maxLength={60}
+                required
+                placeholder="Bijvoorbeeld JavaScript"
+                value={requestForm.programmeertaal}
+                onChange={handleRequestChange}
+              />
+              <small>Kies een voorbeeld of typ je eigen taal.</small>
+            </label>
+          </div>
+
+          <label className="portal-field">
+            <span>Omschrijving <b aria-hidden="true">*</b></span>
+            <textarea
+              name="omschrijving"
+              rows={4}
+              maxLength={1000}
+              required
+              placeholder="Waar loop je precies tegenaan? Wat heb je al geprobeerd?"
+              value={requestForm.omschrijving}
+              onChange={handleRequestChange}
+            />
+            <small>Beschrijf je probleem concreet: maximaal 1000 tekens ({requestForm.omschrijving.length}/1000).</small>
+          </label>
+
+          {formError && <p className="portal-form-error" role="alert">{formError}</p>}
+
+          <div className="portal-request-form__actions">
+            <button className="portal-primary-button" type="submit">
+              {editingRequestId ? 'Wijzigingen opslaan' : 'Plaats hulpvraag'}
+            </button>
+            {editingRequestId && (
+              <button className="portal-secondary-button" type="button" onClick={resetRequestForm}>Annuleren</button>
+            )}
+          </div>
+        </form>
+      </section>
+
+      <section className="portal-card portal-full-card" aria-labelledby="portal-mijn-vragen">
+        <div className="portal-card__heading">
+          <div><p className="portal-card__eyebrow">JOUW VRAGEN</p><h2 id="portal-mijn-vragen">Overzicht van je hulpvragen</h2></div>
+        </div>
+
+        {helpRequests.length === 0 ? (
+          <div className="portal-request-empty">
+            <span aria-hidden="true">✎</span>
+            <strong>Je hebt nog geen hulpvragen.</strong>
+            <p>Vul hierboven het formulier in om je eerste hulpvraag te plaatsen.</p>
+          </div>
+        ) : (
+          <div className="portal-request-list">
+            {helpRequests.map((request) => (
+              <article className="portal-request" key={request.id}>
+                <span className="portal-request__icon" aria-hidden="true">✎</span>
+                <div className="portal-request__body">
+                  <div className="portal-request__heading">
+                    <h3>{request.vak}</h3>
+                    <span className="portal-request__status">Open voor peercoach</span>
+                  </div>
+                  <span className="portal-request__language">{request.programmeertaal}</span>
+                  <p className="portal-request__description">{request.omschrijving}</p>
+                  <p className="portal-request__meta">
+                    Geplaatst op {formatRequestDate(request.createdAt)}
+                    {request.updatedAt && request.updatedAt !== request.createdAt
+                      ? ` · Bijgewerkt op ${formatRequestDate(request.updatedAt)}`
+                      : ''}
+                  </p>
+                  {confirmDeleteId === request.id ? (
+                    <div className="portal-request__confirm" role="group" aria-label={`Hulpvraag ${request.vak} verwijderen?`}>
+                      <span>Deze hulpvraag verwijderen?</span>
+                      <button className="portal-danger-button" type="button" onClick={() => deleteRequest(request.id)}>Ja, verwijder</button>
+                      <button className="portal-secondary-button" type="button" onClick={() => setConfirmDeleteId(null)}>Annuleren</button>
+                    </div>
+                  ) : (
+                    <div className="portal-request__actions">
+                      <button className="portal-text-button portal-text-button--inline" type="button" onClick={() => startEditRequest(request)}>Bewerken</button>
+                      <button className="portal-text-button portal-text-button--inline portal-text-button--danger" type="button" onClick={() => { setConfirmDeleteId(request.id); setSuccessMessage('') }}>Verwijderen</button>
+                    </div>
+                  )}
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
       </section>
     </>
   )
@@ -537,348 +531,28 @@ function Portal() {
           <div><span>E-mailadres</span><strong>{user.email}</strong></div>
           <div><span>Rol</span><strong>{roleLabel}</strong></div>
           <div><span>School</span><strong>Techniek College Rotterdam</strong></div>
-          {isStudent ? (
-            <div><span>Studentnummer</span><strong>{user.email.split('@')[0]}</strong></div>
-          ) : (
-            <div><span>Werkzaam als</span><strong>Docent / begeleider</strong></div>
-          )}
+          {(user.details || (isStudent
+            ? [{ label: 'Studentnummer', value: 'Wordt gekoppeld aan je schoolaccount' }]
+            : [{ label: 'Werkzaam als', value: 'Docent / begeleider' }]
+          )).map((detail) => (
+            <div key={detail.label}><span>{detail.label}</span><strong>{detail.value}</strong></div>
+          ))}
         </div>
         <p className="portal-demo-note">Accountgegevens zijn in deze demo alleen lokaal opgeslagen. Voor wijzigingen kun je terecht bij de schooladministratie.</p>
       </section>
     </>
   )
 
-  const renderMyHelpRequestsPage = () => (
-    <HelpRequestOverview
-      embedded
-      noticeOverride={requestNotice}
-      onCreateRequest={() => setActivePage('hulpvraag-nieuw')}
-      onEditRequest={(id) => {
-        setEditingHelpRequestId(id)
-        setActivePage('hulpvraag-bewerken')
-      }}
-    />
-  )
-
-  const renderNewHelpRequestPage = () => (
-    <HelpRequestNew
-      embedded
-      onCancel={() => setActivePage('mijn-hulpvragen')}
-      onComplete={() => {
-        setRequestNotice('geplaatst')
-        setActivePage('mijn-hulpvragen')
-      }}
-    />
-  )
-
-  const renderEditHelpRequestPage = () => (
-    <HelpRequestEdit
-      id={editingHelpRequestId}
-      embedded
-      onCancel={() => setActivePage('mijn-hulpvragen')}
-      onComplete={() => {
-        setRequestNotice('bijgewerkt')
-        setActivePage('mijn-hulpvragen')
-      }}
-    />
-  )
-
-  const renderMatchRequestsPage = () => {
-    const filteredMatchRequests = matchRequests
-      .filter((matchRequest) => (
-        matchFilter === 'all' || (matchRequest.status ?? 'pending') === matchFilter
-      ))
-      .sort((first, second) => new Date(second.aangemaaktOp) - new Date(first.aangemaaktOp))
-
-    const statusLabels = {
-      pending: 'In afwachting',
-      approved: 'Goedgekeurd',
-      rejected: 'Afgewezen',
-    }
-
-    function decideMatchRequest(matchRequest, status, meetingTime) {
-      const updatedMatchRequest = updateMatchRequest(matchRequest.id, status, meetingTime)
-      if (!updatedMatchRequest) {
-        setMatchActionError(
-          status === 'approved'
-            ? 'Kies een geldige afspraaktijd en controleer of beide studenten contactgegevens hebben ingevuld.'
-            : 'De status is niet opgeslagen. Vernieuw de pagina en probeer het opnieuw.',
-        )
-        return
-      }
-
-      setMatchRequests((current) => current.map((item) => (
-        String(item.id) === String(matchRequest.id)
-          ? updatedMatchRequest
-          : item
-      )))
-      setMatchActionError('')
-      setMatchActionNotice(
-        status === 'approved'
-          ? `Match goedgekeurd voor ${updatedMatchRequest.match.meetingDay} ${formatMeetingDate(updatedMatchRequest.match.meetingDate)} om ${updatedMatchRequest.match.meetingTime}.`
-          : 'Matchverzoek afgewezen.',
-      )
-    }
-
-    function formatSubmittedDate(value) {
-      const date = new Date(value)
-      if (Number.isNaN(date.getTime())) return 'Datum onbekend'
-
-      return new Intl.DateTimeFormat('nl-NL', {
-        day: 'numeric',
-        month: 'long',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-      }).format(date)
-    }
-
-    function getRelatedHelpRequest(matchRequest) {
-      return helpRequests.find(
-        (request) => String(request.id) === String(matchRequest.helpRequestId),
-      )
-    }
-
-    const renderMatchActions = (matchRequest) => {
-      const helpRequest = getRelatedHelpRequest(matchRequest)
-      const meetingTime = meetingTimes[matchRequest.id] ?? ''
-      const canApprove = Boolean(
-        helpRequest?.contactgegevens?.naam &&
-        helpRequest.contactgegevens.email &&
-        matchRequest.coachContact?.naam &&
-        matchRequest.coachContact.email,
-      )
-
-      return (
-        <>
-          <label className="portal-match-time">
-            <span>Afspraaktijd</span>
-            <input
-              type="time"
-              value={meetingTime}
-              required
-              aria-label={`Afspraaktijd voor ${matchRequest.helpRequestTitle || 'de hulpvraag'}`}
-              onChange={(event) => {
-                setMeetingTimes((current) => ({
-                  ...current,
-                  [matchRequest.id]: event.target.value,
-                }))
-                setMatchActionError('')
-              }}
-            />
-          </label>
-          {canApprove && !meetingTime && (
-            <p className="portal-match-action-hint">Kies eerst de tijd waarop de studenten elkaar helpen.</p>
-          )}
-          <div className="portal-match-actions">
-            <button
-              className="portal-secondary-button portal-match-actions__reject"
-              type="button"
-              onClick={() => decideMatchRequest(matchRequest, 'rejected')}
-            >
-              Afwijzen
-            </button>
-            <button
-              className="portal-match-actions__approve"
-              type="button"
-              onClick={() => decideMatchRequest(matchRequest, 'approved', meetingTime)}
-              disabled={!canApprove || !meetingTime}
-              title={!canApprove
-                ? 'Contactgegevens van leerling en peercoach zijn nodig.'
-                : !meetingTime
-                  ? 'Kies eerst een tijd voor de afspraak.'
-                  : undefined}
-            >
-              Goedkeuren
-            </button>
-          </div>
-          {!canApprove && (
-            <p className="portal-match-action-hint">
-              Goedkeuren kan zodra de leerling- en peercoachcontactgegevens beschikbaar zijn.
-            </p>
-          )}
-        </>
-      )
-    }
-
-    return (
-      <>
-        <section className="portal-page-intro">
-          <p className="portal-eyebrow">PEERCOACH-BEGELEIDING</p>
-          <h1>Matchverzoeken beheren</h1>
-          <p>Bekijk de hulpvraag en aanvrager, kies een afspraaktijd en beoordeel het verzoek.</p>
-        </section>
-
-        {matchActionError && <p className="portal-match-error" role="alert">{matchActionError}</p>}
-        {matchActionNotice && <p className="portal-match-success" role="status">{matchActionNotice}</p>}
-
-        <section className="portal-card portal-full-card portal-match-list" aria-label="Matchverzoeken">
-          <div className="portal-match-toolbar">
-            <div>
-              <p className="portal-card__eyebrow">INBOX</p>
-              <h2>Ingediende verzoeken <span className="portal-count">{pendingMatchCount} in afwachting</span></h2>
-            </div>
-            <label className="portal-match-filter">
-              <span>Toon status</span>
-              <select value={matchFilter} onChange={(event) => setMatchFilter(event.target.value)}>
-                <option value="all">Alle verzoeken</option>
-                <option value="pending">In afwachting</option>
-                <option value="approved">Goedgekeurd</option>
-                <option value="rejected">Afgewezen</option>
-              </select>
-            </label>
-          </div>
-
-          {filteredMatchRequests.length === 0 ? (
-            <p className="portal-empty">
-              {matchRequests.length === 0
-                ? 'Er zijn nog geen matchverzoeken ingediend.'
-                : 'Er zijn geen verzoeken met deze status.'}
-            </p>
-          ) : (
-            <div className="portal-match-cards">
-              {filteredMatchRequests.map((matchRequest) => {
-                const request = getRelatedHelpRequest(matchRequest)
-                const status = matchRequest.status ?? 'pending'
-
-                return (
-                  <article className="portal-match-card" key={matchRequest.id}>
-                    <div className="portal-match-card__top">
-                      <span className={`portal-match-status portal-match-status--${status}`}>
-                        {statusLabels[status] ?? statusLabels.pending}
-                      </span>
-                      <time dateTime={matchRequest.aangemaaktOp}>
-                        Ingediend op {formatSubmittedDate(matchRequest.aangemaaktOp)}
-                      </time>
-                    </div>
-                    <h3>{request?.titel ?? matchRequest.helpRequestTitle ?? 'Anonieme hulpvraag'}</h3>
-                    <p className="portal-match-card__label">Hulpvraag</p>
-                    <p className="portal-match-card__question">
-                      {request?.omschrijving ?? 'De oorspronkelijke hulpvraag is niet meer beschikbaar.'}
-                    </p>
-                    {request?.contactgegevens && (
-                      <>
-                        <p className="portal-match-card__label">Aangevraagd door</p>
-                        <p className="portal-match-card__requester">
-                          {request.contactgegevens.naam} · {request.contactgegevens.email}
-                        </p>
-                      </>
-                    )}
-                    <p className="portal-match-card__label">Motivatie peercoach</p>
-                    <p className="portal-match-card__motivation">{matchRequest.motivation}</p>
-                    <p className="portal-match-card__label">Gedeelde beschikbare dag</p>
-                    <p>{matchRequest.meetingDay}</p>
-                    {status === 'approved' && matchRequest.meetingDate && (
-                      <>
-                        <p className="portal-match-card__label">Afspraak</p>
-                        <p>{formatMeetingDate(matchRequest.meetingDate)} · {matchRequest.meetingTime}</p>
-                      </>
-                    )}
-                    <div className="portal-match-card__footer">
-                      <button
-                        className="portal-text-button"
-                        type="button"
-                        onClick={() => setSelectedMatchRequestId(matchRequest.id)}
-                      >
-                        Bekijk verzoek <span aria-hidden="true">→</span>
-                      </button>
-                      {status === 'pending' && renderMatchActions(matchRequest)}
-                    </div>
-                  </article>
-                )
-              })}
-            </div>
-          )}
-        </section>
-
-        {selectedMatchRequest && (
-          <div
-            className="portal-match-backdrop"
-            onClick={() => setSelectedMatchRequestId(null)}
-          >
-            <section
-              className="portal-match-dialog"
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="portal-match-dialog-title"
-              onClick={(event) => event.stopPropagation()}
-            >
-              <button
-                className="portal-match-dialog__close"
-                type="button"
-                aria-label="Verzoek sluiten"
-                onClick={() => setSelectedMatchRequestId(null)}
-              >
-                ×
-              </button>
-              <p className="portal-card__eyebrow">DOCENTBEOORDELING</p>
-              <h2 id="portal-match-dialog-title">
-                {getRelatedHelpRequest(selectedMatchRequest)?.titel
-                  ?? selectedMatchRequest.helpRequestTitle
-                  ?? 'Anonieme hulpvraag'}
-              </h2>
-              <p className="portal-match-dialog__privacy">
-                Aanvragergegevens zijn zichtbaar voor docenten om dit verzoek te beoordelen.
-              </p>
-              <div className="portal-match-dialog__section">
-                <h3>Hulpvraag</h3>
-                <p>
-                  {selectedHelpRequest?.omschrijving
-                    ?? 'De oorspronkelijke hulpvraag is niet meer beschikbaar.'}
-                </p>
-              </div>
-              <div className="portal-match-dialog__section">
-                <h3>Aanvrager</h3>
-                <p>
-                  {selectedHelpRequest?.contactgegevens?.naam
-                    ?? 'Aanvrager onbekend'}
-                  {selectedHelpRequest?.contactgegevens?.email
-                    ? ` · ${selectedHelpRequest.contactgegevens.email}`
-                    : ''}
-                </p>
-              </div>
-              <div className="portal-match-dialog__section">
-                <h3>Motivatie peercoach</h3>
-                <p>{selectedMatchRequest.motivation}</p>
-              </div>
-              <div className="portal-match-dialog__section">
-                <h3>Gedeelde beschikbare dag</h3>
-                <p>{selectedMatchRequest.meetingDay}</p>
-              </div>
-              {selectedMatchRequest.status === 'approved' && selectedMatchRequest.meetingDate && (
-                <div className="portal-match-dialog__section">
-                  <h3>Afspraak</h3>
-                  <p>{formatMeetingDate(selectedMatchRequest.meetingDate)} · {selectedMatchRequest.meetingTime}</p>
-                </div>
-              )}
-              <p className="portal-match-dialog__date">
-                Ingediend op {formatSubmittedDate(selectedMatchRequest.aangemaaktOp)}
-              </p>
-              <div className="portal-match-dialog__footer">
-                <span className={`portal-match-status portal-match-status--${selectedMatchRequest.status ?? 'pending'}`}>
-                  {statusLabels[selectedMatchRequest.status ?? 'pending'] ?? statusLabels.pending}
-                </span>
-                {(selectedMatchRequest.status ?? 'pending') === 'pending'
-                  && renderMatchActions(selectedMatchRequest)}
-              </div>
-            </section>
-          </div>
-        )}
-      </>
-    )
-  }
+  const renderUsersPage = () => <UserManagement currentUser={user} />
 
   const pageContent = {
     overzicht: renderOverview,
+    hulpvragen: isStudent ? renderHelpRequestsPage : renderOverview,
     rooster: renderSchedulePage,
     meldingen: renderNotificationsPage,
+    gebruikers: canManageUsers ? renderUsersPage : renderOverview,
     instellingen: renderSettingsPage,
     account: renderAccountPage,
-    matchverzoeken: renderMatchRequestsPage,
-    'mijn-hulpvragen': renderMyHelpRequestsPage,
-    'hulpvraag-nieuw': renderNewHelpRequestPage,
-    'hulpvraag-bewerken': renderEditHelpRequestPage,
-    hulpvragen: () => <HelpRequests embedded />,
   }[activePage]()
 
   return (
@@ -888,29 +562,33 @@ function Portal() {
           <img src={logo} alt="" /><span><strong>PeerCoach</strong><small>JOUW LEEROMGEVING</small></span>
         </a>
         <p className="portal-nav-label">MENU</p>
-        <nav className="portal-nav" aria-label="Portaal navigatie">
-          {portalNavigation.map((item) => (
+        <nav className="portal-nav" aria-label="Portaal navigatie" style={{ '--portal-nav-count': visibleNavigation.length }}>
+          {visibleNavigation.map((item) => (
             <button className={`portal-nav__item${activePage === item.id ? ' portal-nav__item--active' : ''}`} type="button" key={item.id} onClick={() => setActivePage(item.id)}>
               <span className="portal-nav__icon" aria-hidden="true">{item.icon}</span><span>{item.label}</span>
               {item.id === 'meldingen' && unreadCount > 0 && <span className="portal-nav__count">{unreadCount}</span>}
-              {item.id === 'matchverzoeken' && pendingMatchCount > 0 && <span className="portal-nav__count">{pendingMatchCount}</span>}
+              {item.id === 'hulpvragen' && helpRequests.length > 0 && <span className="portal-nav__count">{helpRequests.length}</span>}
             </button>
           ))}
-          {helpNavigation.map((item) => (
-            <button
-              className={`portal-nav__item${activePage === item.id ? ' portal-nav__item--active' : ''}`}
-              type="button"
-              key={item.id}
-              aria-current={activePage === item.id ? 'page' : undefined}
-              onClick={() => setActivePage(item.id)}
-            >
-              <span className="portal-nav__icon" aria-hidden="true">{item.icon}</span>
-              <span>{item.label}</span>
-            </button>
-          ))}
+          <a className="portal-nav__item" href="/mijn-hulpvragen">
+            <span className="portal-nav__icon" aria-hidden="true">✎</span><span>Mijn hulpvragen</span>
+          </a>
+          <a className="portal-nav__item" href="/hulpvraag/nieuw">
+            <span className="portal-nav__icon" aria-hidden="true">＋</span><span>Hulpvraag plaatsen</span>
+          </a>
+          <a className="portal-nav__item" href="/hulpvragen">
+            <span className="portal-nav__icon" aria-hidden="true">↗</span><span>Open hulpvragen</span>
+          </a>
         </nav>
         <div className="portal-sidebar__bottom">
-          <div className="portal-help-card"><span aria-hidden="true">✦</span><strong>Kom je ergens niet uit?</strong><p>Vraag hulp aan je docent of mentor.</p></div>
+          {isStudent ? (
+            <button className="portal-help-card portal-help-card--action" type="button" onClick={() => setActivePage('hulpvragen')}>
+              <span aria-hidden="true">✎</span><strong>Kom je ergens niet uit?</strong>
+              <p>Plaats een hulpvraag en laat een peercoach je helpen. <b aria-hidden="true">→</b></p>
+            </button>
+          ) : (
+            <div className="portal-help-card"><span aria-hidden="true">✦</span><strong>Kom je ergens niet uit?</strong><p>Vraag hulp aan je docent of mentor.</p></div>
+          )}
           <button className="portal-logout" type="button" onClick={logout}><span aria-hidden="true">↪</span> Uitloggen</button>
           <span className="portal-sidebar__version">PeerCoach · Demoportaal</span>
         </div>
@@ -918,14 +596,14 @@ function Portal() {
 
       <main className="portal-main">
         <header className="portal-topbar">
-          <div className="portal-breadcrumb"><span>PeerCoach</span><span aria-hidden="true">/</span><strong>{currentPageLabel}</strong></div>
+          <div className="portal-breadcrumb"><span>PeerCoach</span><span aria-hidden="true">/</span><strong>{visibleNavigation.find((item) => item.id === activePage)?.label}</strong></div>
           <div className="portal-topbar__user">
             <button className="portal-topbar__notification" type="button" aria-label={`${unreadCount} ongelezen notificaties`} onClick={() => setActivePage('meldingen')}>
               ♧{unreadCount > 0 && <span />}
             </button>
             <button className="portal-user-chip" type="button" onClick={() => setActivePage('account')}>
               <span className="portal-avatar portal-avatar--small">{isStudent ? 'S' : firstName.charAt(0).toUpperCase()}</span>
-              <span><strong>{firstName}</strong><small>{isStudent ? 'Student' : 'Docent'}</small></span>
+              <span><strong>{firstName}</strong><small>{roleLabel}</small></span>
               <span className="portal-user-chip__chevron" aria-hidden="true">⌄</span>
             </button>
           </div>

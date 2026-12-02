@@ -13,6 +13,21 @@ npm run dev
 
 Open daarna de URL die Vite in de terminal toont (standaard `http://localhost:5173/`).
 
+## Voorbeeldrollen
+
+Op de inlogpagina kun je een van de voorbeeldaccounts kiezen:
+
+- Student: `noor.bakker@student.zadkine.nl`
+- Docent: `marieke.dejong@tcrmbo.nl`
+
+Voor beide voorbeeldaccounts is het wachtwoord `peercoach`. De accounts tonen fictieve, rolgerichte profielen, roosters en meldingen; er is geen echte authenticatie of koppeling met schoolgegevens.
+De knop **Start demomodus** op de homepage opent de studentdemo direct. De docentdemo is te openen via de rolkeuze op de inlogpagina.
+In het studentportaal kun je een peercoach-afspraak voorbereiden; in het docentportaal kun je studentopvolging afhandelen. Deze voorbeeldacties werken lokaal in de browser.
+
+## Hulpvragen (student)
+
+Via **Hulpvragen** in het studentportaal plaats je een hulpvraag met een vak, een programmeertaal en een omschrijving van je probleem. Je ziet je eigen vragen in het overzicht **Mijn hulpvragen** en kunt ze bewerken of verwijderen. De vragen worden lokaal in de browser bewaard (`localStorage`) en zijn gekoppeld aan het ingelogde demo-account, dus andere accounts zien ze niet.
+
 ## Controleren en bouwen
 
 ```sh
@@ -23,17 +38,5 @@ npm run build
 ## Hulpvragen
 
 Studenten kunnen via het portaal een hulpvraag plaatsen en beheren. Hun open
-vragen zijn zichtbaar voor andere studenten in het peercoach-overzicht op
-`/hulpvragen`. Bij het plaatsen kiezen studenten hun beschikbare weekdagen;
-een matchverzoek kan alleen worden ingediend als de peercoach minstens één
-zelfde dag kiest. Docenten kunnen de aanvrager en contactgegevens zien. Bij
-het goedkeuren kiest de docent ook de starttijd. De afspraak wordt ingepland op
-de eerstvolgende datum van de gekozen gedeelde weekdag. Beide studenten krijgen
-een notificatie en zien de datum en tijd in hun PeerCoach-rooster.
-
-Voor het testen kun je op de inlogpagina **Vul testaccount Kai Verstappen in**
-kiezen. Het account gebruikt `kai.verstappen@student.zadkine.nl`; in dit
-demoportaal wordt het wachtwoord niet gecontroleerd. Totdat er een backend is
-aangesloten, worden accountsessies, hulpvragen en matchverzoeken lokaal in de
-browser bewaard. Test twee accounts daarom in dezelfde browser en herlaad de
-pagina of gebruik een tweede tab om wijzigingen te zien.
+vragen zijn zichtbaar in het peercoach-overzicht op `/hulpvragen`. Totdat er
+een backend is aangesloten, worden hulpvragen lokaal in de browser bewaard.
