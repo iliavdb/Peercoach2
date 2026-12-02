@@ -579,6 +579,11 @@ function Portal() {
           <a className="portal-nav__item" href="/hulpvragen">
             <span className="portal-nav__icon" aria-hidden="true">↗</span><span>Open hulpvragen</span>
           </a>
+          {canManageUsers && (
+            <a className="portal-nav__item" href="/matchverzoeken">
+              <span className="portal-nav__icon" aria-hidden="true">⚑</span><span>Matchverzoeken</span>
+            </a>
+          )}
         </nav>
         <div className="portal-sidebar__bottom">
           {isStudent ? (
