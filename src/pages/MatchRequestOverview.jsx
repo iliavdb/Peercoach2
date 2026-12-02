@@ -12,6 +12,8 @@ const STATUS_LABELS = {
   rejected: 'Verzoek afgewezen',
 }
 
+const STATUS_ORDER = ['pending', 'approved', 'rejected']
+
 const NOTICES = {
   approved: 'Match goedgekeurd. De leerling en peercoach ontvangen nu elkaars gegevens.',
   rejected: 'Matchverzoek afgewezen. Er wordt geen match gedeeld.',
@@ -45,10 +47,14 @@ function formatAppointment(dateValue, timeValue) {
   }).format(date)
 }
 
+function statusOf(matchRequest) {
+  return matchRequest.status ?? 'pending'
+}
+
 export default function MatchRequestOverview() {
   const [matchRequests, setMatchRequests] = useState(loadMatchRequests)
   const [helpRequests, setHelpRequests] = useState(loadHelpRequests)
-  const [filter, setFilter] = useState('pending')
+  const [filter, setFilter] = useState('all')
   const [meetingTimes, setMeetingTimes] = useState({})
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -63,14 +69,13 @@ export default function MatchRequestOverview() {
     return () => window.removeEventListener('storage', refresh)
   }, [])
 
-  const pendingCount = matchRequests.filter(
-    (matchRequest) => (matchRequest.status ?? 'pending') === 'pending',
-  ).length
+  const counts = STATUS_ORDER.reduce((result, status) => {
+    result[status] = matchRequests.filter((matchRequest) => statusOf(matchRequest) === status).length
+    return result
+  }, {})
 
   const visibleRequests = [...matchRequests]
-    .filter((matchRequest) => (
-      filter === 'all' || (matchRequest.status ?? 'pending') === filter
-    ))
+    .filter((matchRequest) => filter === 'all' || statusOf(matchRequest) === filter)
     .sort((first, second) => new Date(second.aangemaaktOp) - new Date(first.aangemaaktOp))
 
   function getRelatedHelpRequest(matchRequest) {
@@ -106,9 +111,10 @@ export default function MatchRequestOverview() {
           <p className="match-eyebrow">COÖRDINATIE</p>
           <h1 id="match-title">Matchverzoeken beheren</h1>
           <p>
-            Bekijk de anonieme hulpvraag en de motivatie van de peercoach. Keur het verzoek
-            goed met een afspraaktijd of wijs het af. Pas na goedkeuring worden leerling- en
-            peercoachgegevens gedeeld.
+            Hier zie je alle ingediende matchverzoeken, inclusief de bijbehorende anonieme
+            hulpvraag en de motivatie van de peercoach. Keur een verzoek goed met een
+            afspraaktijd of wijs het af. De identiteit van de leerling wordt pas na goedkeuring
+            gedeeld.
           </p>
         </div>
         <a className="match-button match-button--secondary" href="/portaal">← Terug naar portaal</a>
@@ -117,15 +123,37 @@ export default function MatchRequestOverview() {
       {error && <p className="match-alert" role="alert">{error}</p>}
       {notice && <p className="match-notice" role="status">{notice}</p>}
 
+      <div className="match-stats" aria-label="Statusoverzicht van matchverzoeken">
+        <div className="match-stat">
+          <strong>{matchRequests.length}</strong>
+          <span>Totaal</span>
+        </div>
+        <div className="match-stat match-stat--pending">
+          <strong>{counts.pending}</strong>
+          <span>In afwachting</span>
+        </div>
+        <div className="match-stat match-stat--approved">
+          <strong>{counts.approved}</strong>
+          <span>Goedgekeurd</span>
+        </div>
+        <div className="match-stat match-stat--rejected">
+          <strong>{counts.rejected}</strong>
+          <span>Afgewezen</span>
+        </div>
+      </div>
+
       <div className="match-toolbar">
-        <p><strong>{pendingCount}</strong> in afwachting van beoordeling</p>
+        <p>
+          <strong>{visibleRequests.length}</strong>{' '}
+          {visibleRequests.length === 1 ? 'verzoek' : 'verzoeken'} getoond
+        </p>
         <label className="match-filter">
           <span>Toon status</span>
           <select value={filter} onChange={(event) => setFilter(event.target.value)}>
+            <option value="all">Alle verzoeken</option>
             <option value="pending">In afwachting</option>
             <option value="approved">Goedgekeurd</option>
             <option value="rejected">Afgewezen</option>
-            <option value="all">Alle verzoeken</option>
           </select>
         </label>
       </div>
@@ -144,7 +172,7 @@ export default function MatchRequestOverview() {
         <div className="match-list">
           {visibleRequests.map((matchRequest) => {
             const request = getRelatedHelpRequest(matchRequest)
-            const status = matchRequest.status ?? 'pending'
+            const status = statusOf(matchRequest)
             const meetingTime = meetingTimes[matchRequest.id] ?? ''
             const canApprove = Boolean(
               request?.contactgegevens?.naam &&
@@ -162,6 +190,7 @@ export default function MatchRequestOverview() {
                   </time>
                 </div>
 
+                <p className="match-card__label">Anonieme hulpvraag</p>
                 <h2>{request?.titel ?? matchRequest.helpRequestTitle ?? 'Anonieme hulpvraag'}</h2>
                 <p className="match-card__question">
                   {request?.omschrijving ?? 'De oorspronkelijke hulpvraag is niet meer beschikbaar.'}
@@ -169,19 +198,26 @@ export default function MatchRequestOverview() {
 
                 <div className="match-card__grid">
                   <div>
-                    <h3>Aangevraagd door (leerling)</h3>
-                    {request?.contactgegevens?.naam ? (
-                      <p>
-                        {request.contactgegevens.naam}
-                        {request.contactgegevens.email && (
-                          <>
-                            <br />
-                            <a href={`mailto:${request.contactgegevens.email}`}>{request.contactgegevens.email}</a>
-                          </>
-                        )}
-                      </p>
+                    <h3>Leerling (aanvrager)</h3>
+                    {status === 'approved' ? (
+                      request?.contactgegevens?.naam ? (
+                        <p>
+                          {request.contactgegevens.naam}
+                          {request.contactgegevens.email && (
+                            <>
+                              <br />
+                              <a href={`mailto:${request.contactgegevens.email}`}>{request.contactgegevens.email}</a>
+                            </>
+                          )}
+                        </p>
+                      ) : (
+                        <p className="match-muted">Contactgegevens niet beschikbaar.</p>
+                      )
                     ) : (
-                      <p className="match-muted">Contactgegevens niet beschikbaar.</p>
+                      <p className="match-locked">
+                        <span className="match-anon-badge">Anoniem</span>
+                        De identiteit van de leerling wordt pas na goedkeuring gedeeld.
+                      </p>
                     )}
                   </div>
                   <div>
