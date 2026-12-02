@@ -1,5 +1,6 @@
 const STORAGE_KEY = 'peercoach_hulpvragen'
 const MATCH_REQUESTS_STORAGE_KEY = 'peercoach_matchverzoeken'
+const MATCHES_STORAGE_KEY = 'peercoach_matches'
 
 export const AVAILABLE_DAYS = [
   { value: 'maandag', label: 'Maandag' },
@@ -119,6 +120,41 @@ export function loadMatchRequests() {
   }
 }
 
+export function loadMatches() {
+  try {
+    const raw = window.localStorage.getItem(MATCHES_STORAGE_KEY)
+    const matches = raw ? JSON.parse(raw) : []
+
+    return Array.isArray(matches) ? matches : []
+  } catch {
+    return []
+  }
+}
+
+export function getMatchForHelpRequest(helpRequestId) {
+  return loadMatches().find(
+    (match) => String(match.helpRequestId) === String(helpRequestId),
+  )
+}
+
+export function getMatchesForCoach(coachEmail) {
+  const normalizedEmail = (coachEmail ?? '').trim().toLowerCase()
+  if (!normalizedEmail) return []
+
+  return loadMatches().filter(
+    (match) => (match.coachAccountEmail ?? '').trim().toLowerCase() === normalizedEmail,
+  )
+}
+
+function saveMatches(matches) {
+  try {
+    window.localStorage.setItem(MATCHES_STORAGE_KEY, JSON.stringify(matches))
+    return true
+  } catch {
+    return false
+  }
+}
+
 export function saveMatchRequest(matchRequest) {
   const helpRequest = getHelpRequest(matchRequest.helpRequestId)
   const sharedDays = getSharedDays(helpRequest?.availableDays, matchRequest.coachAvailableDays)
@@ -127,11 +163,22 @@ export function saveMatchRequest(matchRequest) {
     helpRequest?.contactgegevens?.email ||
     ''
   ).trim().toLowerCase()
+  const currentEmail = getCurrentUserEmail()
+  const alreadyRequested = loadMatchRequests().some(
+    (existingRequest) =>
+      String(existingRequest.helpRequestId) === String(helpRequest?.id) &&
+      (existingRequest.coachAccountEmail || existingRequest.coachContact?.email || '')
+        .trim()
+        .toLowerCase() === currentEmail,
+  )
 
   if (
     !helpRequest ||
+    helpRequest.status !== 'open' ||
+    helpRequest.matchId ||
+    alreadyRequested ||
     !sharedDays.includes(matchRequest.meetingDay) ||
-    (ownerEmail && ownerEmail === getCurrentUserEmail())
+    (ownerEmail && ownerEmail === currentEmail)
   ) {
     return false
   }
@@ -140,7 +187,7 @@ export function saveMatchRequest(matchRequest) {
     ...matchRequest,
     meetingDay: sharedDays[0],
     studentEmail: ownerEmail,
-    coachAccountEmail: getCurrentUserEmail(),
+    coachAccountEmail: currentEmail,
     status: 'pending',
     id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     aangemaaktOp: new Date().toISOString(),
@@ -158,24 +205,24 @@ export function saveMatchRequest(matchRequest) {
   }
 }
 
-export function updateMatchRequest(id, status, meetingTime) {
+export function updateMatchRequest(id, status, meetingTime, rejectionReason = '') {
   if (!['approved', 'rejected'].includes(status)) return false
 
   const matchRequests = loadMatchRequests()
   const currentRequest = matchRequests.find(
     (matchRequest) => String(matchRequest.id) === String(id),
   )
-  const meetingDate = status === 'approved'
-    ? getNextMeetingDate(currentRequest?.meetingDay, meetingTime)
-    : null
 
   if (!currentRequest || (currentRequest.status ?? 'pending') !== 'pending') return false
 
-  if (status === 'approved') {
-    const helpRequest = getHelpRequest(currentRequest.helpRequestId)
-    const learnerContact = helpRequest?.contactgegevens
-    const coachContact = currentRequest.coachContact
+  const helpRequest = getHelpRequest(currentRequest.helpRequestId)
+  const learnerContact = helpRequest?.contactgegevens
+  const coachContact = currentRequest.coachContact
+  const meetingDate = status === 'approved'
+    ? getNextMeetingDate(currentRequest.meetingDay, meetingTime)
+    : null
 
+  if (status === 'approved') {
     if (
       !learnerContact?.naam ||
       !learnerContact.email ||
@@ -192,33 +239,91 @@ export function updateMatchRequest(id, status, meetingTime) {
   }
 
   try {
+    const now = new Date().toISOString()
+    const allMatches = loadMatches().filter(
+      (match) => String(match.matchRequestId) !== String(currentRequest.id),
+    )
     const updatedRequest = {
       ...currentRequest,
       status,
-      statusBijgewerktOp: new Date().toISOString(),
+      statusBijgewerktOp: now,
     }
 
     if (status === 'approved') {
-      updatedRequest.match = {
+      const match = {
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        matchRequestId: currentRequest.id,
         helpRequestId: currentRequest.helpRequestId,
+        helpRequestTitle: currentRequest.helpRequestTitle ?? helpRequest?.titel ?? '',
+        studentEmail: (
+          currentRequest.studentEmail ||
+          helpRequest?.studentEmail ||
+          learnerContact.email ||
+          ''
+        ).trim().toLowerCase(),
+        studentContact: {
+          naam: learnerContact.naam,
+          email: learnerContact.email,
+          beschikbaarheid: learnerContact.beschikbaarheid ?? '',
+        },
+        coachAccountEmail: (
+          currentRequest.coachAccountEmail ||
+          coachContact.email ||
+          ''
+        ).trim().toLowerCase(),
+        coachContact: { ...coachContact },
         meetingDay: currentRequest.meetingDay,
         meetingDate,
         meetingTime,
-        aangemaaktOp: new Date().toISOString(),
+        status: 'active',
+        aangemaaktOp: now,
       }
-      updatedRequest.meetingDate = updatedRequest.match.meetingDate
+
+      if (!saveMatches([...allMatches, match])) return false
+
+      updatedRequest.matchId = match.id
+      updatedRequest.match = match
+      updatedRequest.meetingDate = meetingDate
       updatedRequest.meetingTime = meetingTime
     } else {
       delete updatedRequest.match
+      delete updatedRequest.matchId
+      delete updatedRequest.meetingDate
+      delete updatedRequest.meetingTime
+      updatedRequest.rejectionReason = rejectionReason
+      saveMatches(allMatches)
     }
 
-    const updatedRequests = matchRequests.map((matchRequest) =>
-      String(matchRequest.id) === String(id)
-        ? updatedRequest
-        : matchRequest,
-    )
+    const updatedRequests = matchRequests.map((matchRequest) => {
+      if (String(matchRequest.id) === String(id)) return updatedRequest
+
+      // Eén hulpvraag leidt tot maximaal één match: sluit andere open aanvragen.
+      if (
+        status === 'approved' &&
+        (matchRequest.status ?? 'pending') === 'pending' &&
+        String(matchRequest.helpRequestId) === String(currentRequest.helpRequestId)
+      ) {
+        return {
+          ...matchRequest,
+          status: 'rejected',
+          rejectionReason: 'De hulpvraag is al gekoppeld aan een andere peercoach.',
+          statusBijgewerktOp: now,
+        }
+      }
+
+      return matchRequest
+    })
     window.localStorage.setItem(MATCH_REQUESTS_STORAGE_KEY, JSON.stringify(updatedRequests))
+
+    if (status === 'approved') {
+      updateHelpRequest(currentRequest.helpRequestId, {
+        status: 'matched',
+        matchId: updatedRequest.matchId,
+        matchedCoachAccountEmail: updatedRequest.match.coachAccountEmail,
+        matchedOp: now,
+      })
+    }
+
     return updatedRequest
   } catch {
     return false

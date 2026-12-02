@@ -9,6 +9,7 @@ import {
 const STATUS_META = {
   open: { label: 'Open', className: 'request-badge--open' },
   in_behandeling: { label: 'In behandeling', className: 'request-badge--progress' },
+  matched: { label: 'Match gevonden', className: 'request-badge--done' },
   afgerond: { label: 'Afgerond', className: 'request-badge--done' },
 }
 
@@ -157,7 +158,7 @@ export default function HelpRequestOverview({
         <div className="request-list">
           {sortedRequests.map((request) => {
             const status = STATUS_META[request.status] ?? STATUS_META.open
-            const canEdit = request.status !== 'afgerond'
+            const canEdit = !['afgerond', 'matched'].includes(request.status)
 
             return (
               <article className="request-card" key={request.id}>
@@ -196,7 +197,9 @@ export default function HelpRequestOverview({
                             </div>
                           )}
                           {matchRequest.status === 'rejected' && (
-                            <p className="request-match__closed">Er is geen match ontstaan.</p>
+                            <p className="request-match__closed">
+                              {matchRequest.rejectionReason || 'Er is geen match ontstaan.'}
+                            </p>
                           )}
                           {matchRequest.status === 'approved' && matchRequest.meetingDay && (
                             <p className="request-match__closed">
@@ -221,7 +224,11 @@ export default function HelpRequestOverview({
                     <button className="request-button request-button--danger" type="button" onClick={() => setRequestToDelete(request)}>Verwijderen</button>
                   </div>
                 ) : (
-                  <p className="request-card__locked">Afgerond — niet meer aan te passen.</p>
+                  <p className="request-card__locked">
+                    {request.status === 'matched'
+                      ? 'Er is een match gevonden — deze hulpvraag staat niet meer open.'
+                      : 'Afgerond — niet meer aan te passen.'}
+                  </p>
                 )}
               </article>
             )

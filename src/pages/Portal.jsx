@@ -587,6 +587,11 @@ function Portal() {
           <a className="portal-nav__item" href="/hulpvragen">
             <span className="portal-nav__icon" aria-hidden="true">↗</span><span>Open hulpvragen</span>
           </a>
+          {(user.role === 'student' || user.role === 'peercoach') && (
+            <a className="portal-nav__item" href="/mijn-matches">
+              <span className="portal-nav__icon" aria-hidden="true">✓</span><span>Mijn matches</span>
+            </a>
+          )}
         </nav>
         <div className="portal-sidebar__bottom">
           {isStudent ? (
