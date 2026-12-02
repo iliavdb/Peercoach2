@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import logo from '../assets/logo.png'
+import UserManagement from '../components/UserManagement.jsx'
+import { can, permissions } from '../data/accessControl.js'
 import { demoAccounts, roleExamples } from '../data/demoUsers.js'
 import {
   createHelpRequest,
@@ -8,6 +10,7 @@ import {
   saveHelpRequests,
   vakken,
 } from '../data/helpRequests.js'
+import { loadManagedUsers } from '../data/userManagement.js'
 import './Portal.css'
 
 const navigation = [
@@ -15,6 +18,7 @@ const navigation = [
   { id: 'hulpvragen', label: 'Hulpvragen', icon: '✎', studentOnly: true },
   { id: 'rooster', label: 'Mijn rooster', icon: '▦' },
   { id: 'meldingen', label: 'Notificaties', icon: '♧' },
+  { id: 'gebruikers', label: 'Gebruikers', icon: '♙', roles: ['beheerder', 'coordinator'] },
   { id: 'instellingen', label: 'Instellingen', icon: '⚙' },
   { id: 'account', label: 'Mijn account', icon: '◉' },
 ]
@@ -36,16 +40,18 @@ function formatRequestDate(isoDate) {
 
 function getStoredUser() {
   const email = localStorage.getItem('email') || sessionStorage.getItem('email') || ''
-  if (/^[^\s@]+@student\.zadkine\.nl$/i.test(email)) {
-    const account = demoAccounts.find((demoAccount) => demoAccount.email === email.toLowerCase())
-    return { ...account, email, role: 'student' }
-  }
-  if (/^[^\s@]+@tcrmbo\.nl$/i.test(email)) {
-    const account = demoAccounts.find((demoAccount) => demoAccount.email === email.toLowerCase())
-    return { ...account, email, role: 'docent' }
-  }
+  const normalizedEmail = email.toLowerCase()
+  const managedUser = loadManagedUsers().find((user) => user.email.toLowerCase() === normalizedEmail)
 
-  return null
+  if (!managedUser) return null
+
+  const account = demoAccounts.find((demoAccount) => demoAccount.email === normalizedEmail)
+  return {
+    ...account,
+    name: managedUser.name,
+    email: managedUser.email,
+    role: managedUser.role,
+  }
 }
 
 function Portal() {
@@ -74,10 +80,11 @@ function Portal() {
   if (!user) return null
 
   const isStudent = user.role === 'student'
-  const visibleNavigation = navigation.filter((item) => !item.studentOnly || isStudent)
   const roleData = roleExamples[user.role]
   const firstName = user.name || (isStudent ? `Student ${user.email.split('@')[0]}` : user.email.split('@')[0])
   const roleLabel = roleData.label
+  const canManageUsers = can(user.role, permissions.manageUsers)
+  const visibleNavigation = navigation.filter((item) => (!item.studentOnly || isStudent) && (!item.roles || item.roles.includes(user.role)))
   const unreadCount = notifications.filter((notification) => notification.unread).length
   const openRoleActionCount = roleActions.filter((action) => !action.completed).length
   const today = new Intl.DateTimeFormat('nl-NL', {
@@ -536,11 +543,14 @@ function Portal() {
     </>
   )
 
+  const renderUsersPage = () => <UserManagement currentUser={user} />
+
   const pageContent = {
     overzicht: renderOverview,
     hulpvragen: isStudent ? renderHelpRequestsPage : renderOverview,
     rooster: renderSchedulePage,
     meldingen: renderNotificationsPage,
+    gebruikers: canManageUsers ? renderUsersPage : renderOverview,
     instellingen: renderSettingsPage,
     account: renderAccountPage,
   }[activePage]()
@@ -586,14 +596,14 @@ function Portal() {
 
       <main className="portal-main">
         <header className="portal-topbar">
-          <div className="portal-breadcrumb"><span>PeerCoach</span><span aria-hidden="true">/</span><strong>{navigation.find((item) => item.id === activePage)?.label}</strong></div>
+          <div className="portal-breadcrumb"><span>PeerCoach</span><span aria-hidden="true">/</span><strong>{visibleNavigation.find((item) => item.id === activePage)?.label}</strong></div>
           <div className="portal-topbar__user">
             <button className="portal-topbar__notification" type="button" aria-label={`${unreadCount} ongelezen notificaties`} onClick={() => setActivePage('meldingen')}>
               ♧{unreadCount > 0 && <span />}
             </button>
             <button className="portal-user-chip" type="button" onClick={() => setActivePage('account')}>
               <span className="portal-avatar portal-avatar--small">{isStudent ? 'S' : firstName.charAt(0).toUpperCase()}</span>
-              <span><strong>{firstName}</strong><small>{isStudent ? 'Student' : 'Docent'}</small></span>
+              <span><strong>{firstName}</strong><small>{roleLabel}</small></span>
               <span className="portal-user-chip__chevron" aria-hidden="true">⌄</span>
             </button>
           </div>
