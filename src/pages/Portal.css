@@ -13,13 +13,19 @@
   position: sticky;
   top: 0;
   display: flex;
+  box-sizing: border-box;
   width: 248px;
   height: 100vh;
+  height: 100dvh;
   flex: 0 0 248px;
   flex-direction: column;
   padding: 28px 17px 18px;
   border-right: 1px solid var(--portal-line);
   background: #fff;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #d5dbe1 transparent;
 }
 
 .portal-brand {
@@ -1627,6 +1633,8 @@
     border-top: 1px solid var(--portal-line);
     border-right: 0;
     box-shadow: 0 -7px 25px rgba(24, 49, 73, 0.06);
+    overflow: visible;
+    overscroll-behavior: auto;
   }
 
   .portal-brand,

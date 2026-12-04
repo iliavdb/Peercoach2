@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   deleteHelpRequest,
   getCurrentUserEmail,
+  isOwnHelpRequest,
   loadHelpRequests,
   loadMatchRequests,
 } from '../utils/helpRequestStorage.js'
@@ -76,11 +77,12 @@ export default function HelpRequestOverview({
     () => new URLSearchParams(window.location.search).get('melding'),
   )
   const [deleteError, setDeleteError] = useState('')
+  const modalCancelRef = useRef(null)
+  const lastFocusedRef = useRef(null)
   const currentEmail = getCurrentUserEmail()
-  const ownRequests = requests.filter((request) => {
-    const ownerEmail = (request.studentEmail || request.contactgegevens?.email || '').toLowerCase()
-    return !currentEmail || ownerEmail === currentEmail
-  })
+  const ownRequests = currentEmail
+    ? requests.filter((request) => isOwnHelpRequest(request, currentEmail))
+    : []
   const sortedRequests = [...ownRequests].sort(
     (first, second) => new Date(second.aangemaaktOp) - new Date(first.aangemaaktOp),
   )
@@ -98,18 +100,27 @@ export default function HelpRequestOverview({
   useEffect(() => {
     if (!requestToDelete) return undefined
 
+    lastFocusedRef.current = document.activeElement
+    modalCancelRef.current?.focus()
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+
     function handleKeyDown(event) {
       if (event.key === 'Escape') setRequestToDelete(null)
     }
 
     document.addEventListener('keydown', handleKeyDown)
-    return () => document.removeEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown)
+      document.body.style.overflow = previousOverflow
+      lastFocusedRef.current?.focus?.()
+    }
   }, [requestToDelete])
 
   function confirmDelete() {
     if (!requestToDelete) return
 
-    if (!deleteHelpRequest(requestToDelete.id)) {
+    if (!deleteHelpRequest(requestToDelete.id, currentEmail)) {
       setDeleteError('Verwijderen is niet gelukt. Vernieuw de pagina en probeer het opnieuw.')
       setRequestToDelete(null)
       return
@@ -143,7 +154,14 @@ export default function HelpRequestOverview({
       )}
       {deleteError && <p className="request-alert" role="alert">{deleteError}</p>}
 
-      {sortedRequests.length === 0 ? (
+      {!currentEmail ? (
+        <div className="request-panel request-empty">
+          <span aria-hidden="true">✦</span>
+          <h2>Log in om je hulpvragen te zien</h2>
+          <p>Gebruik je studentaccount om je eigen vragen en eventuele matchverzoeken te bekijken.</p>
+          <a className="request-button request-button--primary" href="/login">Inloggen</a>
+        </div>
+      ) : sortedRequests.length === 0 ? (
         <div className="request-panel request-empty">
           <span aria-hidden="true">✦</span>
           <h2>Je hebt nog geen hulpvragen</h2>
@@ -158,7 +176,13 @@ export default function HelpRequestOverview({
         <div className="request-list">
           {sortedRequests.map((request) => {
             const status = STATUS_META[request.status] ?? STATUS_META.open
-            const canEdit = !['afgerond', 'matched'].includes(request.status)
+            const relatedMatchRequests = matchRequests.filter(
+              (matchRequest) => String(matchRequest.helpRequestId) === String(request.id),
+            )
+            const hasActiveMatchRequest = relatedMatchRequests.some((matchRequest) =>
+              ['pending', 'approved'].includes(matchRequest.status ?? 'pending'),
+            )
+            const canEdit = !['afgerond', 'matched'].includes(request.status) && !hasActiveMatchRequest
 
             return (
               <article className="request-card" key={request.id}>
@@ -172,12 +196,10 @@ export default function HelpRequestOverview({
                 <h2>{request.titel}</h2>
                 <p className="request-card__description">{request.omschrijving}</p>
                 <p className="request-card__date">Geplaatst op {formatDate(request.aangemaaktOp)}</p>
-                {matchRequests.filter((matchRequest) => matchRequest.helpRequestId === request.id).length > 0 && (
+                {relatedMatchRequests.length > 0 && (
                   <section className="request-match-list" aria-label="Ontvangen matchverzoeken">
                     <h3>Matchverzoeken</h3>
-                    {matchRequests
-                      .filter((matchRequest) => matchRequest.helpRequestId === request.id)
-                      .map((matchRequest) => (
+                    {relatedMatchRequests.map((matchRequest) => (
                         <article className="request-match" key={matchRequest.id}>
                           <p className={`request-match__status ${MATCH_STATUS_META[matchRequest.status ?? 'pending']?.className ?? MATCH_STATUS_META.pending.className}`}>
                             {MATCH_STATUS_META[matchRequest.status ?? 'pending']?.label ?? MATCH_STATUS_META.pending.label}
@@ -227,7 +249,9 @@ export default function HelpRequestOverview({
                   <p className="request-card__locked">
                     {request.status === 'matched'
                       ? 'Er is een match gevonden — deze hulpvraag staat niet meer open.'
-                      : 'Afgerond — niet meer aan te passen.'}
+                      : hasActiveMatchRequest
+                        ? 'Er loopt een matchverzoek — deze hulpvraag is tijdelijk niet aan te passen.'
+                        : 'Afgerond — niet meer aan te passen.'}
                   </p>
                 )}
               </article>
@@ -248,7 +272,7 @@ export default function HelpRequestOverview({
             <h2 id="delete-request-title">Hulpvraag verwijderen</h2>
             <p>Weet je zeker dat je &ldquo;{requestToDelete.titel}&rdquo; wilt verwijderen? Dit kan niet ongedaan worden gemaakt.</p>
             <div className="request-form__actions">
-              <button className="request-button request-button--secondary" type="button" onClick={() => setRequestToDelete(null)}>Annuleren</button>
+              <button ref={modalCancelRef} className="request-button request-button--secondary" type="button" onClick={() => setRequestToDelete(null)}>Annuleren</button>
               <button className="request-button request-button--danger" type="button" onClick={confirmDelete}>Ja, verwijderen</button>
             </div>
           </div>

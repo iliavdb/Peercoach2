@@ -1,5 +1,9 @@
 import { useRef, useState } from 'react'
-import { AVAILABLE_DAYS } from '../utils/helpRequestStorage.js'
+import {
+  AVAILABLE_DAYS,
+  getCurrentUserEmail,
+  isStudentEmail,
+} from '../utils/helpRequestStorage.js'
 
 const SUBJECTS = [
   'Bedrijfskunde',
@@ -63,14 +67,17 @@ export default function HelpRequestForm({
     vak: initialValue.vak ?? '',
     taal: initialValue.taal ?? '',
     omschrijving: initialValue.omschrijving ?? '',
-    availableDays: Array.isArray(initialValue.availableDays) ? initialValue.availableDays : [],
+    availableDays: Array.isArray(initialValue.availableDays)
+      ? initialValue.availableDays.filter((day) => AVAILABLE_DAYS.some((option) => option.value === day))
+      : [],
     contactNaam: initialValue.contactgegevens?.naam ?? '',
-    contactEmail: initialValue.contactgegevens?.email ?? '',
+    contactEmail: initialValue.contactgegevens?.email ?? getCurrentUserEmail(),
     beschikbaarheid: initialValue.contactgegevens?.beschikbaarheid ?? '',
   })
   const [errors, setErrors] = useState({})
   const [saveError, setSaveError] = useState('')
   const fieldRefs = useRef({})
+  const canSave = isStudentEmail(getCurrentUserEmail())
 
   function handleChange(name) {
     return (event) => {
@@ -82,6 +89,11 @@ export default function HelpRequestForm({
 
   function handleSubmit(event) {
     event.preventDefault()
+
+    if (!canSave) {
+      setSaveError('Log in met je studentaccount voordat je een hulpvraag plaatst of bewerkt.')
+      return
+    }
 
     const cleanedRequest = {
       titel: request.titel.trim(),
@@ -112,7 +124,12 @@ export default function HelpRequestForm({
 
   return (
     <form className="request-form" noValidate onSubmit={handleSubmit}>
-      {saveError && <p className="request-alert" role="alert">{saveError}</p>}
+      {!canSave && (
+        <p className="request-alert" role="status">
+          Log in met je studentaccount om een hulpvraag te plaatsen of te bewerken.
+        </p>
+      )}
+      {canSave && saveError && <p className="request-alert" role="alert">{saveError}</p>}
 
       <div className="request-field">
         <label htmlFor="request-title">Titel</label>
@@ -209,7 +226,10 @@ export default function HelpRequestForm({
 
       <fieldset className="request-private-contact">
         <legend>Contactgegevens voor na een goedgekeurde match</legend>
-        <p>Deze gegevens zijn niet zichtbaar voor peercoaches of docenten zolang er geen match is goedgekeurd.</p>
+        <p>
+          Deze gegevens zijn niet zichtbaar voor peercoaches. Docenten zien ze alleen om een
+          matchverzoek te beoordelen. Na goedkeuring deelt PeerCoach ze met de gekoppelde peercoach.
+        </p>
         <div className="request-form__row">
           <div className="request-field">
             <label htmlFor="request-contact-name">Naam</label>
@@ -264,7 +284,7 @@ export default function HelpRequestForm({
         ) : (
           <a className="request-button request-button--secondary" href="/mijn-hulpvragen">Annuleren</a>
         )}
-        <button className="request-button request-button--primary" type="submit">{buttonText}</button>
+        <button className="request-button request-button--primary" type="submit" disabled={!canSave}>{buttonText}</button>
       </div>
     </form>
   )

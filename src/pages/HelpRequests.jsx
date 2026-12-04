@@ -1,11 +1,14 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import logo from '../assets/logo.png'
 import {
   AVAILABLE_DAYS,
   getCurrentUserEmail,
   getSharedDays,
+  isStudentEmail,
+  isTeacherEmail,
   loadHelpRequests,
   loadMatchRequests,
+  normalizeEmail,
   saveMatchRequest as storeMatchRequest,
 } from '../utils/helpRequestStorage.js'
 import './HelpRequests.css'
@@ -33,8 +36,31 @@ const MATCH_STATUS_LABELS = {
   rejected: 'Verzoek afgewezen',
 }
 
-function normalizeEmail(value) {
-  return (value ?? '').trim().toLowerCase()
+const CATEGORY_KEYWORDS = [
+  ['Stage', /stage/i],
+  ['Planning & motivatie', /planning|motivatie|uitstell|deadline|starten/i],
+  ['Welzijn', /welzijn|onzeker|stress|angst|vertrouwen/i],
+  ['Loopbaan', /loopbaan|doorstromen|carrière|doorleren|werken/i],
+]
+
+function categoryForRequest(request) {
+  const searchableText = `${request.vak ?? ''} ${request.titel ?? ''} ${request.omschrijving ?? ''}`
+  return CATEGORY_KEYWORDS.find(([, pattern]) => pattern.test(searchableText))?.[0]
+    ?? 'Studie & vakken'
+}
+
+function isRecent(value) {
+  const date = new Date(value)
+  return !Number.isNaN(date.getTime()) && Date.now() - date.getTime() < 2 * 24 * 60 * 60 * 1000
+}
+
+function appointmentLabel(matchRequest) {
+  if (matchRequest.meetingDate) {
+    const time = matchRequest.meetingTime ? ` om ${matchRequest.meetingTime}` : ''
+    return `${formatMeetingDate(matchRequest.meetingDate)}${time}`
+  }
+
+  return matchRequest.meetingDay || 'Nog niet gepland'
 }
 
 function isOwnMatchRequest(matchRequest, email) {
@@ -163,13 +189,27 @@ function HelpRequests({ embedded = false }) {
   const [selectedRequest, setSelectedRequest] = useState(null)
   const [matchRequests, setMatchRequests] = useState(loadMatchRequests)
   const [motivation, setMotivation] = useState('')
-  const [coachContact, setCoachContact] = useState({ naam: '', email: '', beschikbaarheid: '' })
+  const [coachContact, setCoachContact] = useState(() => ({
+    naam: '',
+    email: getCurrentUserEmail(),
+    beschikbaarheid: '',
+  }))
   const [coachAvailableDays, setCoachAvailableDays] = useState([])
   const [matchError, setMatchError] = useState('')
   const [studentRequests, setStudentRequests] = useState(loadHelpRequests)
+  const dialogCloseRef = useRef(null)
+  const lastFocusedRef = useRef(null)
   const currentEmail = getCurrentUserEmail()
-  const isTeacher = /^[^\s@]+@tcrmbo\.nl$/i.test(currentEmail)
+  const isTeacher = isTeacherEmail(currentEmail)
   const MainContent = embedded ? 'div' : 'main'
+
+  const closeDialog = useCallback(() => {
+    setSelectedRequest(null)
+    setMotivation('')
+    setCoachContact({ naam: '', email: getCurrentUserEmail(), beschikbaarheid: '' })
+    setCoachAvailableDays([])
+    setMatchError('')
+  }, [])
 
   useEffect(() => {
     function refreshRequests() {
@@ -184,13 +224,13 @@ function HelpRequests({ embedded = false }) {
   const allRequests = [
     ...studentRequests
       .filter((request) => {
-        const ownerEmail = (request.studentEmail || request.contactgegevens?.email || '').toLowerCase()
+        const ownerEmail = normalizeEmail(request.studentEmail || request.contactgegevens?.email)
         return request.status === 'open' && (!currentEmail || ownerEmail !== currentEmail)
       })
       .map((request) => ({
         id: `student-${request.id}`,
         sourceId: request.id,
-        category: 'Studie & vakken',
+        category: categoryForRequest(request),
         title: request.titel,
         summary: request.omschrijving,
         question: request.omschrijving,
@@ -200,7 +240,7 @@ function HelpRequests({ embedded = false }) {
             ? `Geplaatst op ${new Date(request.aangemaaktOp).toLocaleDateString('nl-NL')}`
             : 'Recent geplaatst',
         wanted: request.taal ? `Hulp bij ${request.taal}` : 'Uitleg en samen oefenen',
-        isNew: true,
+        isNew: isRecent(request.aangemaaktOp),
       })),
     ...OPEN_HELP_REQUESTS.map((request) => ({ ...request, sourceId: request.id })),
   ]
@@ -208,20 +248,31 @@ function HelpRequests({ embedded = false }) {
   useEffect(() => {
     if (!selectedRequest) return undefined
 
+    lastFocusedRef.current = document.activeElement
+    dialogCloseRef.current?.focus()
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+
     const handleKeyDown = (event) => {
-      if (event.key === 'Escape') setSelectedRequest(null)
+      if (event.key === 'Escape') closeDialog()
     }
 
     document.addEventListener('keydown', handleKeyDown)
-    return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [selectedRequest])
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown)
+      document.body.style.overflow = previousOverflow
+      lastFocusedRef.current?.focus?.()
+    }
+  }, [selectedRequest, closeDialog])
 
   const normalizedQuery = query.trim().toLowerCase()
   const filteredRequests = allRequests.filter((request) => {
     const matchesCategory = category === 'Alle vragen' || request.category === category
     const matchesQuery =
       normalizedQuery === '' ||
-      `${request.title} ${request.summary} ${request.category}`.toLowerCase().includes(normalizedQuery)
+      `${request.title} ${request.summary} ${request.question} ${request.category} ${request.level} ${request.wanted}`
+        .toLowerCase()
+        .includes(normalizedQuery)
 
     return matchesCategory && matchesQuery
   })
@@ -243,19 +294,14 @@ function HelpRequests({ embedded = false }) {
     (selectedMatchRequest.match || selectedMatchRequest.matchId) &&
     isOwnMatchRequest(selectedMatchRequest, currentEmail),
   )
-
-  const closeDialog = () => {
-    setSelectedRequest(null)
-    setMotivation('')
-    setCoachContact({ naam: '', email: '', beschikbaarheid: '' })
-    setCoachAvailableDays([])
-    setMatchError('')
-  }
+  const selectedStyle = selectedRequest
+    ? CATEGORY_STYLES[selectedRequest.category] ?? CATEGORY_STYLES['Studie & vakken']
+    : CATEGORY_STYLES['Studie & vakken']
 
   const matchRequest = (event) => {
     event.preventDefault()
     if (!selectedRequest) return
-    if (!/^[^\s@]+@student\.zadkine\.nl$/i.test(currentEmail)) {
+    if (!isStudentEmail(currentEmail)) {
       setMatchError('Log in met je studentaccount voordat je een hulpvraag accepteert.')
       return
     }
@@ -407,7 +453,7 @@ function HelpRequests({ embedded = false }) {
       {filteredRequests.length > 0 ? (
         <div className="help-grid">
           {filteredRequests.map((request) => {
-            const style = CATEGORY_STYLES[request.category]
+            const style = CATEGORY_STYLES[request.category] ?? CATEGORY_STYLES['Studie & vakken']
             const requestOwner = isTeacher
               ? studentRequests.find((studentRequest) => String(studentRequest.id) === String(request.sourceId))?.contactgegevens
               : null
@@ -494,6 +540,7 @@ function HelpRequests({ embedded = false }) {
             onClick={(event) => event.stopPropagation()}
           >
             <button
+              ref={dialogCloseRef}
               type="button"
               className="help-dialog__close"
               onClick={closeDialog}
@@ -504,10 +551,10 @@ function HelpRequests({ embedded = false }) {
 
             <div className="help-card__top">
               <span
-                className={`help-card__icon help-card__icon--${CATEGORY_STYLES[selectedRequest.category].color}`}
+                className={`help-card__icon help-card__icon--${selectedStyle.color}`}
                 aria-hidden="true"
               >
-                {CATEGORY_STYLES[selectedRequest.category].icon}
+                {selectedStyle.icon}
               </span>
               <span className="help-card__category">{selectedRequest.category}</span>
               {isTeacher && selectedStudentRequest?.contactgegevens?.naam ? (
@@ -563,7 +610,7 @@ function HelpRequests({ embedded = false }) {
                     <strong>{MATCH_STATUS_LABELS[selectedMatchRequest.status ?? 'pending']}</strong>
                     <p>
                       {selectedMatchRequest.status === 'approved'
-                        ? `De docent heeft het verzoek goedgekeurd. Jullie afspraak is ${selectedMatchRequest.meetingDate ? `${formatMeetingDate(selectedMatchRequest.meetingDate)} om ${selectedMatchRequest.meetingTime}` : selectedMatchRequest.meetingDay}.`
+                        ? `De docent heeft het verzoek goedgekeurd. Jullie afspraak is ${appointmentLabel(selectedMatchRequest)}.`
                         : selectedMatchRequest.status === 'rejected'
                           ? 'Er is geen match ontstaan. De leerlinggegevens blijven verborgen.'
                           : 'Je verzoek is opgeslagen. De contactgegevens van de leerling blijven verborgen tot goedkeuring.'}
@@ -586,9 +633,7 @@ function HelpRequests({ embedded = false }) {
                     {selectedMatchRequest.meetingDay && (
                       <p>
                         <strong>Afspraak:</strong>{' '}
-                        {selectedMatchRequest.meetingDate
-                          ? `${formatMeetingDate(selectedMatchRequest.meetingDate)} om ${selectedMatchRequest.meetingTime}`
-                          : selectedMatchRequest.meetingDay}
+                        {appointmentLabel(selectedMatchRequest)}
                       </p>
                     )}
                     {selectedMatchRequest.coachContact?.beschikbaarheid && (
@@ -600,6 +645,14 @@ function HelpRequests({ embedded = false }) {
                   Sluiten
                 </button>
               </>
+            ) : isTeacher ? (
+              <div className="help-dialog__example-note">
+                <p>
+                  Je bekijkt deze vraag als docent. De aanvrager is hierboven zichtbaar;
+                  een matchverzoek kan alleen door een peercoach worden ingediend.
+                </p>
+                <button type="button" className="help-dialog__primary" onClick={closeDialog}>Sluiten</button>
+              </div>
             ) : selectedStudentRequest ? (
               <>
                 <p className="help-dialog__privacy">

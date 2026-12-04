@@ -10,12 +10,33 @@ export const AVAILABLE_DAYS = [
   { value: 'vrijdag', label: 'Vrijdag' },
 ]
 
+export function normalizeEmail(value) {
+  return (value ?? '').trim().toLowerCase()
+}
+
+export function isStudentEmail(value) {
+  return /^[^\s@]+@student\.zadkine\.nl$/i.test(normalizeEmail(value))
+}
+
+export function isTeacherEmail(value) {
+  return /^[^\s@]+@tcrmbo\.nl$/i.test(normalizeEmail(value))
+}
+
 export function getCurrentUserEmail() {
-  return (
+  return normalizeEmail(
     window.localStorage.getItem('email') ||
     window.sessionStorage.getItem('email') ||
-    ''
-  ).trim().toLowerCase()
+    '',
+  )
+}
+
+export function isOwnHelpRequest(request, email = getCurrentUserEmail()) {
+  const normalizedEmail = normalizeEmail(email)
+  const ownerEmail = normalizeEmail(
+    request?.studentEmail || request?.contactgegevens?.email,
+  )
+
+  return Boolean(normalizedEmail && ownerEmail && normalizedEmail === ownerEmail)
 }
 
 export function getSharedDays(firstDays = [], secondDays = []) {
@@ -65,7 +86,7 @@ export function loadHelpRequests() {
     const raw = window.localStorage.getItem(STORAGE_KEY)
     const requests = raw ? JSON.parse(raw) : []
 
-    return Array.isArray(requests) ? requests : []
+    return Array.isArray(requests) ? requests.filter((request) => request && request.id) : []
   } catch {
     return []
   }
@@ -76,9 +97,12 @@ export function getHelpRequest(id) {
 }
 
 export function saveHelpRequest(request) {
+  const studentEmail = getCurrentUserEmail()
+  if (!isStudentEmail(studentEmail)) return false
+
   const newRequest = {
     ...request,
-    studentEmail: getCurrentUserEmail(),
+    studentEmail,
     id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     status: 'open',
     aangemaaktOp: new Date().toISOString(),
@@ -87,11 +111,11 @@ export function saveHelpRequest(request) {
   return saveList([...loadHelpRequests(), newRequest])
 }
 
-export function updateHelpRequest(id, changes) {
+export function updateHelpRequest(id, changes, ownerEmail = getCurrentUserEmail()) {
   const requests = loadHelpRequests()
-  const exists = requests.some((request) => String(request.id) === String(id))
+  const existingRequest = requests.find((request) => String(request.id) === String(id))
 
-  if (!exists) return false
+  if (!existingRequest || !isOwnHelpRequest(existingRequest, ownerEmail)) return false
 
   return saveList(
     requests.map((request) =>
@@ -100,13 +124,32 @@ export function updateHelpRequest(id, changes) {
   )
 }
 
-export function deleteHelpRequest(id) {
+export function deleteHelpRequest(id, ownerEmail = getCurrentUserEmail()) {
   const requests = loadHelpRequests()
-  const remaining = requests.filter((request) => String(request.id) !== String(id))
+  const existingRequest = requests.find((request) => String(request.id) === String(id))
 
-  if (remaining.length === requests.length) return false
+  if (!existingRequest || !isOwnHelpRequest(existingRequest, ownerEmail)) return false
 
-  return saveList(remaining)
+  if (!saveList(requests.filter((request) => String(request.id) !== String(id)))) return false
+
+  try {
+    const remainingMatchRequests = loadMatchRequests().filter(
+      (matchRequest) => String(matchRequest.helpRequestId) !== String(id),
+    )
+    const remainingMatches = loadMatches().filter(
+      (match) => String(match.helpRequestId) !== String(id),
+    )
+
+    window.localStorage.setItem(
+      MATCH_REQUESTS_STORAGE_KEY,
+      JSON.stringify(remainingMatchRequests),
+    )
+    window.localStorage.setItem(MATCHES_STORAGE_KEY, JSON.stringify(remainingMatches))
+  } catch {
+    // De hulpvraag zelf is verwijderd; alleen het opschonen van koppelingen is niet gelukt.
+  }
+
+  return true
 }
 
 export function loadMatchRequests() {
@@ -164,6 +207,8 @@ export function saveMatchRequest(matchRequest) {
     ''
   ).trim().toLowerCase()
   const currentEmail = getCurrentUserEmail()
+  if (!isStudentEmail(currentEmail)) return false
+
   const alreadyRequested = loadMatchRequests().some(
     (existingRequest) =>
       String(existingRequest.helpRequestId) === String(helpRequest?.id) &&
@@ -316,12 +361,16 @@ export function updateMatchRequest(id, status, meetingTime, rejectionReason = ''
     window.localStorage.setItem(MATCH_REQUESTS_STORAGE_KEY, JSON.stringify(updatedRequests))
 
     if (status === 'approved') {
-      updateHelpRequest(currentRequest.helpRequestId, {
-        status: 'matched',
-        matchId: updatedRequest.matchId,
-        matchedCoachAccountEmail: updatedRequest.match.coachAccountEmail,
-        matchedOp: now,
-      })
+      updateHelpRequest(
+        currentRequest.helpRequestId,
+        {
+          status: 'matched',
+          matchId: updatedRequest.matchId,
+          matchedCoachAccountEmail: updatedRequest.match.coachAccountEmail,
+          matchedOp: now,
+        },
+        currentRequest.studentEmail || learnerContact.email,
+      )
     }
 
     return updatedRequest
